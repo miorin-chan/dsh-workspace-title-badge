@@ -1,6 +1,6 @@
 {
   "name": "@miorin/dsh-workspace-title-badge",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "license": "MIT",
   "description": "Show the session's workspace beside its title.",
   "type": "module",
