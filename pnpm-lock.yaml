@@ -47,6 +47,9 @@ importers:
       '@deepseek-ai/dsh-session':
         specifier: 0.3.0-rc.3
         version: 0.3.0-rc.3(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-llm@0.3.0-rc.3(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.3(@deepseek-ai/cordis@4.2.1)))
+      '@miorin/dsh-header-badge':
+        specifier: link:../../packages/dsh-header-badge
+        version: link:../../packages/dsh-header-badge
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.5

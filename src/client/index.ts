@@ -74,6 +74,7 @@
  */
 
 import * as React from 'react'
+import { isHoverCapable, renderHeaderBadge, useHeaderBadgeReveal } from '@miorin/dsh-header-badge'
 import type { Context } from '@deepseek-ai/cordis'
 import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { BuiltInLocaleId, LocaleId } from '@deepseek-ai/dsh-client-locale/client'
@@ -172,102 +173,14 @@ const LABELS: Record<BuiltInLocaleId, LocaleDictOf<typeof NS>> & Record<LocaleId
 }
 
 /**
- * One line with the folder glyph and a clipped name, mirroring the
- * sidebar's Workspace row but staying quiet in the title-adjacent band.
  * The breadcrumb title carries 8px of trailing padding before the cluster
  * gap, so the label pulls back by that same 8px: it then sits one cluster
  * gap (~10px) from the title text, close to the gap between actions,
  * instead of reading as a separate block 18px away.
  */
-const STYLE: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: '4px',
-  minWidth: 0,
-  verticalAlign: 'middle',
-  fontSize: '12px',
-  lineHeight: '1.4',
+const WORKSPACE_BADGE_STYLE: React.CSSProperties = {
   color: 'var(--dsw-alias-label-secondary)',
   marginInlineStart: '-8px',
-}
-
-const ICON_STYLE: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  flex: 'none',
-}
-
-const TEXT_STYLE: React.CSSProperties = {
-  minWidth: 0,
-  // The title row clips trailing actions on a narrow window; a shorter cap
-  // lets the name truncate before the menu button reaches that edge.
-  maxWidth: '14em',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  whiteSpace: 'nowrap',
-}
-
-/**
- * The button's slot collapses to nothing at rest, then reveals itself over
- * the header's free space: the actions strip follows the title, so the
- * reveal consumes the row's slack instead of moving the title. The width
- * and the start margin animate together so the gap after the name closes
- * with the button; `overflow: clip` cuts the button mid-slide.
- */
-const MENU_SLOT_STYLE: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  flex: 'none',
-  // `clip` (not `hidden`) keeps the wrapper from becoming a scroll
-  // container that focusing the collapsed button could scroll.
-  overflow: 'clip',
-  height: '24px',
-  width: 0,
-  marginInlineStart: '-4px',
-  transition: 'width 160ms ease, margin-inline-start 160ms ease',
-}
-
-const MENU_SLOT_REVEALED_STYLE: React.CSSProperties = {
-  ...MENU_SLOT_STYLE,
-  width: '24px',
-  marginInlineStart: 0,
-}
-
-/**
- * 24px matches the sidebar's Workspace action target. The glyph is one size
- * smaller than the row's so the control still sits inside the header's
- * title band; the hit box does not shrink with it. The button slides out
- * from under the name rather than fading in place.
- */
-const MENU_BUTTON_STYLE: React.CSSProperties = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  flex: 'none',
-  width: '24px',
-  height: '24px',
-  padding: 0,
-  border: 0,
-  borderRadius: 'var(--dsw-radius-md)',
-  background: 'transparent',
-  color: 'var(--dsw-alias-label-tertiary)',
-  cursor: 'pointer',
-  opacity: 0,
-  transform: 'translateX(-10px)',
-  pointerEvents: 'none',
-  transition: 'opacity 120ms ease, transform 160ms ease, background-color 120ms ease, color 120ms ease',
-}
-
-const MENU_BUTTON_REVEALED_STYLE: React.CSSProperties = {
-  ...MENU_BUTTON_STYLE,
-  opacity: 1,
-  transform: 'none',
-  pointerEvents: 'auto',
-}
-
-const MENU_BUTTON_HOVER_ACCENTS: React.CSSProperties = {
-  background: 'var(--dsw-alias-interactive-bg-hover)',
-  color: 'var(--dsw-alias-label-primary)',
 }
 
 /** The shared icon component shape used by the label and its button. */
@@ -584,9 +497,6 @@ function WorkspaceLabel({
   menuAlwaysVisible,
   t,
 }: LabelProps): React.ReactNode {
-  const [labelHovered, setLabelHovered] = React.useState(false)
-  const [menuHovered, setMenuHovered] = React.useState(false)
-  const [menuFocusVisible, setMenuFocusVisible] = React.useState(false)
   const items = useWorkspaces((snapshot) => snapshot?.items ?? STABLE_EMPTY_ITEMS)
   const visible = useFlatSidebar((groupBy) => groupBy === 'flat' || groupBy === 'unknown')
   // An older renderer may not bind the menu hooks; keep the label intact.
@@ -598,108 +508,77 @@ function WorkspaceLabel({
   // own the official right-click and keyboard gesture; the plugin only
   // supplies the target, so the two activation paths cannot drift.
   const contextMenu = typeof useContextMenu === 'function' ? useContextMenu() : undefined
-  if (visible !== true) return null
-  const workspace = findWorkspace(items, sessionId)
-  if (workspace === undefined) return null
-  const label = workspaceLabel(workspace, resolveDefaultName(t))
-  if (label === '') return null
+  const workspace = visible === true ? findWorkspace(items, sessionId) : undefined
+  const label = workspace === undefined ? '' : workspaceLabel(workspace, resolveDefaultName(t))
   // The sidebar draws a Workspace menu only when the row has a path; the
   // native reveal entry needs it, so both header gestures follow that rule.
-  const menuPath = typeof workspace.path === 'string' && workspace.path !== ''
+  const menuPath = workspace !== undefined && typeof workspace.path === 'string' && workspace.path !== ''
     ? workspace.path
     : undefined
-  const menuTarget: MenuTarget | undefined = menuReady && typeof requestMenu === 'function' && menuPath !== undefined
+  const menuTarget: MenuTarget | undefined = label !== ''
+    && workspace !== undefined
+    && menuReady
+    && typeof requestMenu === 'function'
+    && menuPath !== undefined
     ? {
         kind: MENU_TARGET,
         value: { workspaceId: workspace.workspaceId, path: menuPath, displayTitle: label },
       }
     : undefined
   const expanded = menuTarget !== undefined && activeTarget?.kind === MENU_TARGET
-    && activeTarget.value?.workspaceId === workspace.workspaceId
-  // The button is out of the way until the pointer, keyboard focus, or its
-  // own open menu asks for it; touch shells keep it visible because they
-  // have no hover to reveal it later.
-  const revealed = menuTarget !== undefined
-    && (menuAlwaysVisible === true || labelHovered || menuFocusVisible || expanded)
+    && activeTarget.value?.workspaceId === workspace?.workspaceId
+  const reveal = useHeaderBadgeReveal({
+    enabled: menuTarget !== undefined,
+    alwaysVisible: menuAlwaysVisible === true,
+    expanded,
+  })
+  if (visible !== true || workspace === undefined || label === '') return null
   // Off by default in the tab order: this is a decoration beside the
   // button, which remains the keyboard entry for the same menu.
   const gestureProps: ContextMenuTriggerProps | undefined = menuTarget !== undefined
     && typeof contextMenu?.getTriggerProps === 'function'
     ? contextMenu.getTriggerProps(menuTarget, { tabIndex: -1 })
     : undefined
-  const children: React.ReactNode[] = []
-  if (FolderIcon !== undefined) {
-    children.push(h('span', {
-      key: 'folder',
-      style: ICON_STYLE,
-      'aria-hidden': 'true',
-    }, h(FolderIcon, { size: 14 })))
-  }
-  children.push(h('span', {
-    key: 'text',
-    style: TEXT_STYLE,
-    title: t('hint', { workspace: label }),
-  }, label))
-  if (menuTarget !== undefined) {
-    children.push(h('span', {
-      key: 'menuSlot',
-      style: revealed ? MENU_SLOT_REVEALED_STYLE : MENU_SLOT_STYLE,
-    }, h('button', {
-      key: 'menu',
-      type: 'button',
-      'data-session-workspace-menu': '',
-      // The shared popup exempts explicit triggers from its outside-click
-      // dismissal; without this, a second click on the button would close
-      // the menu during pointerdown and immediately reopen it on click.
-      'data-context-menu-trigger': '',
-      'aria-label': t('menu', { workspace: label }),
-      'aria-haspopup': 'menu',
-      'aria-expanded': expanded,
-      title: t('menu', { workspace: label }),
-      style: revealed
-        ? { ...MENU_BUTTON_REVEALED_STYLE, ...(menuHovered ? MENU_BUTTON_HOVER_ACCENTS : {}) }
-        : MENU_BUTTON_STYLE,
-      onFocus: (event: React.FocusEvent<HTMLButtonElement>) => {
-        setMenuFocusVisible(event.currentTarget.matches(':focus-visible'))
-      },
-      onBlur: () => { setMenuFocusVisible(false) },
-      onKeyDown: (event: React.KeyboardEvent<HTMLButtonElement>) => {
-        // Keyboard use can resume on the same element after a pointer dismissal.
-        if (!event.altKey && !event.ctrlKey && !event.metaKey && event.currentTarget.matches(':focus-visible')) {
-          setMenuFocusVisible(true)
+
+  return renderHeaderBadge(reveal, {
+    icon: FolderIcon !== undefined ? h(FolderIcon, { size: 14 }) : undefined,
+    iconKey: 'folder',
+    label,
+    labelTitle: t('hint', { workspace: label }),
+    style: WORKSPACE_BADGE_STYLE,
+    rootProps: {
+      'data-session-workspace-label': '',
+      ...(gestureProps ?? {}),
+    },
+    action: menuTarget !== undefined
+      ? {
+          icon: EllipsisIcon !== undefined ? h(EllipsisIcon, { size: 16 }) : inlineEllipsis(),
+          label: t('menu', { workspace: label }),
+          expanded,
+          alwaysVisible: menuAlwaysVisible === true,
+          buttonProps: {
+            'data-session-workspace-menu': '',
+            // The shared popup exempts explicit triggers from its outside-click
+            // dismissal; without this, a second click on the button would close
+            // the menu during pointerdown and immediately reopen it on click.
+            'data-context-menu-trigger': '',
+          },
+          onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
+            event.stopPropagation()
+            event.currentTarget.focus({ preventScroll: true })
+            // The shared popup toggles by its own button identity; this button
+            // owns the same behaviour through the captured-open target, so a
+            // second press closes instead of reopening at a shifted anchor.
+            if (expanded) {
+              if (typeof closeMenu === 'function') closeMenu()
+              return
+            }
+            const rect = event.currentTarget.getBoundingClientRect()
+            requestMenu(menuTarget, { x: rect.left, y: rect.bottom })
+          },
         }
-      },
-      onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => {
-        event.stopPropagation()
-        // A pointer can take over an already focused button without another focus event.
-        setMenuFocusVisible(false)
-      },
-      onPointerEnter: () => { setMenuHovered(true) },
-      onPointerLeave: () => { setMenuHovered(false) },
-      onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
-        event.stopPropagation()
-        event.currentTarget.focus({ preventScroll: true })
-        // The shared popup toggles by its own button identity; this button
-        // owns the same behaviour through the captured-open target, so a
-        // second press closes instead of reopening at a shifted anchor.
-        if (expanded) {
-          if (typeof closeMenu === 'function') closeMenu()
-          return
-        }
-        const rect = event.currentTarget.getBoundingClientRect()
-        requestMenu(menuTarget, { x: rect.left, y: rect.bottom })
-      },
-    }, EllipsisIcon !== undefined ? h(EllipsisIcon, { size: 16 }) : inlineEllipsis())))
-  }
-  return h('span', {
-    'data-session-workspace-label': '',
-    style: STYLE,
-    ...(gestureProps ?? {}),
-    ...(menuTarget !== undefined ? {
-      onPointerEnter: () => { setLabelHovered(true) },
-      onPointerLeave: () => { setLabelHovered(false) },
-    } : {}),
-  }, ...children)
+      : undefined,
+  })
 }
 
 /** Local three-dot fallback for shells without the shared ellipsis glyph. */
@@ -751,14 +630,7 @@ export function apply(ctx: Context): void {
 
   // Touch shells report no hover, so the ellipsis cannot appear on it;
   // keep it visible there rather than hiding the only pointer entry.
-  const hoverCapable = (() => {
-    try {
-      const media = browserWindow()?.matchMedia?.('(hover: hover)')
-      return media === undefined ? true : media.matches === true
-    } catch {
-      return true
-    }
-  })()
+  const hoverCapable = isHoverCapable(browserWindow())
 
   const storage = readStorage()
   const flatSidebar = createSignal<GroupBy>(readGroupBy(storage))

@@ -56,6 +56,8 @@ const stateCalls = []
 let stateFrame
 const React = {
   createElement: (type, props, ...children) => ({ type, props, children }),
+  useEffect: () => {},
+  useRef: initial => ({ current: initial }),
   useState(initial) {
     const frame = stateFrame
     const index = frame === undefined ? 0 : frame.next++
@@ -614,6 +616,14 @@ test('reveals the button on hover and on keyboard focus', () => {
   stateCalls.length = 0
   button.props.onFocus({ currentTarget: { matches: selector => selector === ':focus-visible' } })
   assert.deepEqual(stateCalls, [true])
+  stateCalls.length = 0
+  button.props.onFocus({
+    currentTarget: {
+      matches: selector => selector === ':focus-visible',
+      hasAttribute: name => name === 'data-dsh-automatic-focus',
+    },
+  })
+  assert.deepEqual(stateCalls, [false], 'ring-suppressed automatic focus does not hold the button open')
   stateCalls.length = 0
   button.props.onBlur()
   assert.deepEqual(stateCalls, [false])
