@@ -15,11 +15,11 @@
 **工作区标签与省略号**
 
 <picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/entry-dark.png">
-<img width="146" alt="工作区标签与省略号" src="docs/assets/screenshots/entry-light.png"> </picture>
+<img width="197" alt="工作区标签与省略号" src="docs/assets/screenshots/entry-light.png"> </picture>
 
 **工作区菜单**
 
 <picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img
-width="267" alt="会话标题旁的工作区标签及展开的菜单" src="docs/assets/screenshots/main-light.png"> </picture>
+width="318" alt="会话标题旁的工作区标签及展开的菜单" src="docs/assets/screenshots/main-light.png"> </picture>
 
 [菜单设计](docs/workspace-menu.md) · [项目文档](docs/README.md)
