@@ -27,10 +27,10 @@ globalThis.window = {
     },
   },
   localStorage: fakeStorage(),
-  setInterval(callback) {
+  setInterval(callback, delay) {
     const id = nextInterval
     nextInterval += 1
-    intervals.set(id, callback)
+    intervals.set(id, { callback, delay })
     return id
   },
   clearInterval(id) {
@@ -168,7 +168,13 @@ function fakeContext({ menus } = {}) {
   const effects = []
   const namespaces = new Map()
   const entries = []
+  const services = new Map()
   const ctx = {
+    provide(name, value) {
+      assert.equal(services.has(name), false)
+      services.set(name, value)
+      return () => { services.delete(name) }
+    },
     effect(install, label) {
       const dispose = install()
       effects.push({ label, dispose })
@@ -200,7 +206,7 @@ function fakeContext({ menus } = {}) {
       callback(child)
     },
   }
-  return { ctx, effects, namespaces, entries }
+  return { ctx, effects, namespaces, entries, services }
 }
 
 const FLAT_STORE = JSON.stringify({ groupBy: 'flat', orderBy: 'updated', sessionOrderByAccount: {} })
@@ -222,7 +228,7 @@ function mount(seed = {}, modules, { menus, hover = true } = {}) {
 
 /** Dispose every registered effect, newest first, like an unload. */
 function unmount(fake) {
-  for (const effect of [...fake.effects].reverse()) effect.dispose()
+  for (const effect of fake.effects.splice(0).reverse()) effect.dispose()
 }
 
 /**
@@ -436,12 +442,82 @@ test('follows a grouping-mode change through the poll', () => {
   assert.equal(render(fake, { mode: 'workspace', workspaces: [WORKSPACE] }), null)
 
   globalThis.window.localStorage.setItem('dsh.workspace.view.v5', FLAT_STORE)
-  for (const callback of intervals.values()) callback()
+  for (const { callback } of intervals.values()) callback()
 
   const entry = fake.entries[0]
   const signal = entry.descriptor.inject('session-1').hooks.flatSidebar
   assert.equal(signal.getSnapshot(), 'flat')
   unmount(fake)
+})
+
+test('shares the view read, changes cadence only on first/last subscription and releases it on unload', t => {
+  const key = 'dsh.workspace.view.v5'
+  const fake = mount()
+  t.after(() => unmount(fake))
+  const group = fake.entries[0].descriptor.inject('session-1').hooks.flatSidebar
+  const filter = fake.services.get('miorinWorkspaceArchiveFilter')
+  const delays = () => [...intervals.values()].map(item => item.delay)
+  const tick = () => [...intervals.values()][0].callback()
+  const storage = name => { for (const listener of windowListeners.get('storage')) listener({ key: name }) }
+  const state = () => [group.getSnapshot(), filter.getSnapshot()]
+  const groups = []
+  const filters = []
+  group.subscribe(() => groups.push(group.getSnapshot()))
+  assert.deepEqual(state(), ['workspace', 'default'])
+  assert.deepEqual(delays(), [1000])
+  assert.equal(filter.set, undefined)
+
+  const reads = t.mock.method(window.localStorage, 'getItem')
+  const parse = t.mock.method(JSON, 'parse')
+  window.localStorage.setItem(key, JSON.stringify({ state: { groupBy: 'flat' }, archivedFilter: 'only' }))
+  assert.equal(filter.getSnapshot(), 'only')
+  assert.deepEqual(groups, [])
+  const first = filter.subscribe(() => filters.push(filter.getSnapshot()))
+  const second = filter.subscribe(() => {})
+  assert.deepEqual(delays(), [250])
+  assert.deepEqual(state(), ['flat', 'only'])
+  assert.equal(reads.mock.callCount(), 2)
+  for (let i = 0; i < 4; i++) tick()
+  storage('unrelated')
+  assert.equal(reads.mock.callCount(), 6)
+  assert.equal(parse.mock.callCount(), 1)
+  window.localStorage.setItem(key, JSON.stringify({ groupBy: 'workspace-tree', archivedFilter: 'only' }))
+  storage(key)
+  assert.deepEqual(state(), ['workspace-tree', 'only'])
+  window.localStorage.setItem(key, JSON.stringify({ groupBy: 'workspace-tree', state: { archivedFilter: 'only' } }))
+  tick()
+  assert.deepEqual(state(), ['workspace-tree', 'default'])
+  assert.deepEqual(groups, ['flat', 'workspace-tree'])
+  assert.deepEqual(filters, ['default'])
+  window.localStorage.setItem(key, 'not json')
+  tick()
+  tick()
+  assert.equal(parse.mock.callCount(), 4)
+  assert.deepEqual(state(), ['unknown', 'default'])
+  window.localStorage.removeItem(key)
+  storage(null)
+  assert.deepEqual(state(), ['workspace', 'default'])
+  reads.mock.mockImplementationOnce(() => { throw new Error('denied') })
+  tick()
+  assert.deepEqual(state(), ['unknown', 'default'])
+  tick()
+  assert.deepEqual(state(), ['workspace', 'default'])
+
+  first()
+  first()
+  assert.deepEqual(delays(), [250])
+  second()
+  assert.deepEqual(delays(), [1000])
+  const late = filter.subscribe(() => {})
+  const staleTick = [...intervals.values()][0].callback
+  const before = reads.mock.callCount()
+  unmount(fake)
+  late()
+  staleTick()
+  filter.subscribe(() => {})()
+  assert.equal(reads.mock.callCount(), before)
+  assert.equal(fake.services.size, 0)
+  assert.deepEqual(delays(), [])
 })
 
 test('removes the poll, the listener and the entry on unload', () => {

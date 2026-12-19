@@ -8,5 +8,10 @@
 
 ## 分组读取边界
 
-插件每秒轮询 `ui-workspace` 的持久化存储键 `dsh.workspace.view.v5` 以判断当前列表分组模式；
-当该键无法读取时按 **失效打开** 策略继续显示标签，而非隐藏功能。
+插件每秒检查一次 `ui-workspace` 的 `dsh.workspace.view.v5`，其他窗口修改该键或清空存储时立即重读。
+原文变化后才重新解析 `groupBy`。缺键时按默认工作区分组隐藏标签，读取受限、格式损坏或分组未知时继续显示标签。
+
+可选的 Cordis 服务 `miorinWorkspaceArchiveFilter` 通过 `getSnapshot()` 和 `subscribe(listener)` 提供顶层归档筛选。
+会话列表需要回退到持久化偏好时，标签与列表共用一个 250 毫秒定时器。
+最后一个订阅者退出后恢复每秒检查一次。
+两个字段分别通知订阅者，服务随插件停用而撤回。

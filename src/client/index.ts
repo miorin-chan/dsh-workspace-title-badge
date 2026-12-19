@@ -49,9 +49,9 @@
  *
  * The grouping mode is the one exception: ui-workspace keeps it in a browser
  * store persisted as `dsh.workspace.view.v5`, and no client service exposes
- * it. This module reads that key read-only — never writes it — and watches it
- * with a slow poll plus the cross-document `storage` event, so an in-page
- * toggle takes at most one poll to reach the label.
+ * it. A read-only poll covers same-page changes and `storage` covers other
+ * windows. The optional miorinWorkspaceArchiveFilter service lets the session list
+ * share this read and request its faster cadence while it needs a fallback.
  *
  * Fail-safety, in this order:
  * - A missing key is the shipped default (`workspace`, grouped): the label
@@ -121,7 +121,7 @@ declare module '@deepseek-ai/dsh-client-ui-context-menu/client' {
 const NS = 'dsh-workspace-title-badge' as const
 const SLOT = 'conversation.session.header.actions' as const
 const ENTRY_ID = 'workspace-label'
-/** ui-workspace's browser store for the session-list grouping mode. */
+/** ui-workspace 0.3.0-rc.4, src/client/stores.ts, createWorkspaceViewStore. */
 const VIEW_STORE_KEY = 'dsh.workspace.view.v5'
 /** The store's shipped default; a missing key means the mode was never changed. */
 const DEFAULT_GROUP_BY = 'workspace' as const
@@ -135,8 +135,9 @@ const DEFAULT_WORKSPACE_NAME_KEY = 'workspace.defaultName' as const
 /** Grouping modes ui-workspace persists, plus the fail-open `unknown` read. */
 const GROUP_BY_VALUES = ['flat', 'workspace', 'workspace-tree'] as const
 type GroupBy = (typeof GROUP_BY_VALUES)[number] | 'unknown'
-/** Read-only, so a slow cadence is enough; the label is decoration, not state. */
-const POLL_MS = 1000
+type ArchiveFilter = 'default' | 'show' | 'only'
+const LABEL_POLL_MS = 1000
+const FILTER_POLL_MS = 250
 const STABLE_EMPTY_ITEMS: readonly WorkspaceView[] = []
 /**
  * The actions list sorts ascending and renders right after the title. The
@@ -297,38 +298,6 @@ const findGroupBy = (root: unknown): GroupBy | undefined => {
   return undefined
 }
 
-/**
- * Read the sidebar's grouping mode.
- * @param storage - the page's Storage, or undefined when it cannot be read.
- * @returns the mode, or `unknown` when the persisted state cannot be read.
- */
-const readGroupBy = (storage: Storage | undefined): GroupBy => {
-  if (storage === null || storage === undefined) return 'unknown'
-  let raw: string | null
-  try {
-    raw = storage.getItem(VIEW_STORE_KEY)
-  } catch {
-    return 'unknown'
-  }
-  // No key yet: the browser never changed the shipped default.
-  if (raw === null) return DEFAULT_GROUP_BY
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(raw)
-  } catch {
-    return 'unknown'
-  }
-  return findGroupBy(parsed) ?? 'unknown'
-}
-
-const readStorage = (): Storage | undefined => {
-  try {
-    return browserWindow()?.localStorage ?? undefined
-  } catch {
-    return undefined
-  }
-}
-
 /** A minimal observable: the renderer binds it into a selector hook. */
 const createSignal = <T>(initial: T): Signal<T> => {
   let value = initial
@@ -352,6 +321,79 @@ const createSignal = <T>(initial: T): Signal<T> => {
         }
       }
     },
+  }
+}
+
+/** Share one read per tick. Only the archive filter crosses the plugin boundary. */
+function watchWorkspaceView(ctx: Context, flatSidebar: Signal<GroupBy>) {
+  const page = browserWindow()
+  const archive = createSignal<ArchiveFilter>('default')
+  let disposed = false
+  let previous: string | null | undefined
+  let cached: { groupBy: GroupBy; filter: ArchiveFilter } = { groupBy: 'unknown', filter: 'default' }
+  const readView = () => {
+    let raw: string | null | undefined
+    try {
+      raw = page?.localStorage?.getItem(VIEW_STORE_KEY)
+    } catch {
+      // Denied storage is unknown. Only a missing key selects the shipped grouping.
+    }
+    if (raw === previous) return cached
+    previous = raw
+    let view: unknown
+    if (typeof raw === 'string') {
+      try { view = JSON.parse(raw) } catch { /* Keep malformed text cached until it changes. */ }
+    }
+    const filter = typeof view === 'object' && view !== null && 'archivedFilter' in view ? view.archivedFilter : undefined
+    cached = {
+      groupBy: raw === null ? DEFAULT_GROUP_BY : findGroupBy(view) ?? 'unknown',
+      filter: filter === 'show' || filter === 'only' ? filter : 'default',
+    }
+    return cached
+  }
+  const read = () => {
+    if (disposed) return
+    const view = readView()
+    flatSidebar.set(view.groupBy)
+    archive.set(view.filter)
+  }
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === VIEW_STORE_KEY) read()
+  }
+
+  let timer: number | undefined
+  let subscribers = 0
+  const poll = (delay: number) => {
+    if (timer !== undefined) page?.clearInterval(timer)
+    timer = page?.setInterval(read, delay)
+  }
+  read()
+  const unprovide = ctx.provide('miorinWorkspaceArchiveFilter', {
+    // React reads before subscribing. Refresh a slow poll's stale snapshot
+    // without publishing a header update during the list's render.
+    getSnapshot: () => subscribers || disposed ? archive.getSnapshot() : readView().filter,
+    subscribe(listener: () => void) {
+      if (disposed) return () => {}
+      if (++subscribers === 1) {
+        read()
+        poll(FILTER_POLL_MS)
+      }
+      let off: (() => void) | undefined = archive.subscribe(listener)
+      return () => {
+        if (!off) return
+        off()
+        off = undefined
+        if (--subscribers === 0 && !disposed) poll(LABEL_POLL_MS)
+      }
+    },
+  })
+  if (!subscribers) poll(LABEL_POLL_MS)
+  page?.addEventListener('storage', onStorage)
+  return () => {
+    disposed = true
+    if (timer !== undefined) page?.clearInterval(timer)
+    page?.removeEventListener('storage', onStorage)
+    unprovide()
   }
 }
 
@@ -649,28 +691,12 @@ export function apply(ctx: Context): void {
   // keep it visible there rather than hiding the only pointer entry.
   const hoverCapable = isHoverCapable(browserWindow())
 
-  const storage = readStorage()
-  const flatSidebar = createSignal<GroupBy>(readGroupBy(storage))
+  const flatSidebar = createSignal<GroupBy>('unknown')
   const menuReady = createSignal(false)
   const menuActive = createSignal<ContextMenuTarget | null>(null)
   let menuService: ContextMenus | undefined
 
-  ctx.effect(() => {
-    const read = (): void => {
-      flatSidebar.set(readGroupBy(storage))
-    }
-    const timer = browserWindow()?.setInterval(read, POLL_MS)
-    const onStorage = (event: StorageEvent): void => {
-      // `key === null` is a full clear; either way re-read the one key.
-      if (event.key === null || event.key === VIEW_STORE_KEY) read()
-    }
-    const page = browserWindow()
-    page?.addEventListener('storage', onStorage)
-    return () => {
-      if (timer !== undefined) page?.clearInterval(timer)
-      page?.removeEventListener('storage', onStorage)
-    }
-  }, `${NS}: view store watcher`)
+  ctx.effect(() => watchWorkspaceView(ctx, flatSidebar), `${NS}: view store watcher`)
 
   ctx.inject(['contextMenus'], (child) => {
     child.effect(() => {
