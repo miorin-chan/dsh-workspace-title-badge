@@ -16,9 +16,15 @@ and right-click menu exposing workspace actions without **Delete**.
 
 The screenshots show the Chinese interface.
 
-| | Light | Dark |
-| --- | --- | --- |
-| Label and ellipsis | ![Workspace label beside the session title with ellipsis (light theme)](docs/assets/screenshots/entry-light.png) | ![Workspace label beside the session title with ellipsis (dark theme)](docs/assets/screenshots/entry-dark.png) |
-| Workspace menu | ![Workspace label beside the session title with its menu open (light theme)](docs/assets/screenshots/main-light.png) | ![Workspace label beside the session title with its menu open (dark theme)](docs/assets/screenshots/main-dark.png) |
+**Label and ellipsis**
+
+<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/entry-dark.png"> <img width="146"
+alt="Workspace label beside the session title with ellipsis" src="docs/assets/screenshots/entry-light.png"> </picture>
+
+**Workspace menu**
+
+<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img width="267"
+alt="Workspace label beside the session title with its menu open" src="docs/assets/screenshots/main-light.png">
+</picture>
 
 [Menu design](docs/workspace-menu.md) · [Project documentation](docs/README.md)
