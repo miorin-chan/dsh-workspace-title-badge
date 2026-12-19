@@ -74,7 +74,7 @@
  */
 
 import * as React from 'react'
-import { isHoverCapable, renderHeaderBadge, useHeaderBadgeReveal } from '@miorin/dsh-header-badge'
+import { HEADER_BADGE_CSS, isHoverCapable, renderHeaderBadge, useHeaderBadgeReveal } from '@miorin/dsh-header-badge'
 import type { Context } from '@deepseek-ai/cordis'
 import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { BuiltInLocaleId, LocaleId } from '@deepseek-ai/dsh-client-locale/client'
@@ -172,16 +172,32 @@ const LABELS: Record<BuiltInLocaleId, LocaleDictOf<typeof NS>> & Record<LocaleId
   ru: { hint: 'Рабочая область: {workspace}', menu: 'Действия с {workspace}' },
 }
 
-/**
- * The breadcrumb title carries 8px of trailing padding before the cluster
- * gap, so the label pulls back by that same 8px: it then sits one cluster
- * gap (~10px) from the title text, close to the gap between actions,
- * instead of reading as a separate block 18px away.
- */
 const WORKSPACE_BADGE_STYLE: React.CSSProperties = {
   color: 'var(--dsw-alias-label-secondary)',
-  marginInlineStart: '-8px',
 }
+
+/**
+ * Shared title-first / reduced-motion badge CSS plus workspace-badge spacing:
+ * - Pulls back by 8px to cancel the breadcrumb title's trailing padding only
+ *   when this badge is the first rendered item in `header.actions`, so an
+ *   earlier action keeps the full cluster gap.
+ * - Tightens the workspace name cap on narrow rows via `@container` so the
+ *   slide-out ellipsis button stays reachable beside the title.
+ */
+const STYLES = `${HEADER_BADGE_CSS}
+[data-session-workspace-label] {
+  margin-inline-start: -8px;
+}
+[data-slot="conversation.session.header.actions"] > [data-slot-item]:has(> :not(style, [hidden])) ~ [data-slot-item] > [data-session-workspace-label] {
+  margin-inline-start: 0;
+}
+@container (max-width: 540px) {
+  [data-session-workspace-label] { --dsh-header-badge-max-width: 8em; }
+}
+@container (max-width: 420px) {
+  [data-session-workspace-label] { --dsh-header-badge-max-width: 6em; }
+}
+`
 
 /** The shared icon component shape used by the label and its button. */
 type IconComponent = React.FunctionComponent<IconProps>
@@ -540,7 +556,7 @@ function WorkspaceLabel({
     ? contextMenu.getTriggerProps(menuTarget, { tabIndex: -1 })
     : undefined
 
-  return renderHeaderBadge(reveal, {
+  const badge = renderHeaderBadge(reveal, {
     icon: FolderIcon !== undefined ? h(FolderIcon, { size: 14 }) : undefined,
     iconKey: 'folder',
     label,
@@ -579,6 +595,7 @@ function WorkspaceLabel({
         }
       : undefined,
   })
+  return h(React.Fragment, null, h('style', null, STYLES), badge)
 }
 
 /** Local three-dot fallback for shells without the shared ellipsis glyph. */

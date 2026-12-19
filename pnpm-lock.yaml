@@ -48,8 +48,8 @@ importers:
         specifier: 0.3.0-rc.4
         version: 0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-llm@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)(@deepseek-ai/dsh-error@0.3.0-rc.4(@deepseek-ai/cordis@4.2.1)))
       '@miorin/dsh-header-badge':
-        specifier: 0.1.0
-        version: 0.1.0(react@19.3.1)
+        specifier: link:../../packages/dsh-header-badge
+        version: link:../../packages/dsh-header-badge
       '@types/node':
         specifier: ^22.20.5
         version: 22.20.5
@@ -407,12 +407,6 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@miorin/dsh-header-badge@0.1.0':
-    resolution: {integrity: sha512-nTzesh5K4j5bbXGfUbATmER7Xb0dvQwJ1S3WJoqGNo+KP8gHAIkLcnsQhtGPLJl2fUZOhpYEJ9RZanvX0vXxuQ==}
-    engines: {node: ^22.18.0 || >=24.11.0}
-    peerDependencies:
-      react: ^18.3.0 || ^19.0.0
-
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
 
@@ -736,10 +730,6 @@ snapshots:
 
   '@esbuild/win32-x64@0.28.2':
     optional: true
-
-  '@miorin/dsh-header-badge@0.1.0(react@19.3.1)':
-    dependencies:
-      react: 19.3.1
 
   '@standard-schema/spec@1.1.0': {}
 

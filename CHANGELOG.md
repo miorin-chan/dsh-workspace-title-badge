@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Adopt shared `HEADER_BADGE_CSS` and the `12em` default text cap from `@miorin/dsh-header-badge`
+  so the session title keeps its width ahead of header actions, hover-reveal does not shift the title,
+  and `prefers-reduced-motion: reduce` disables transitions.
+- Tighten the workspace name cap on narrow rows (`8em` at `<= 540px`, `6em` at `<= 420px`) via `@container`.
+- Scope the `-8px` leading pull-back to when the workspace badge is the first rendered item in `header.actions`.
+
 ## 0.1.5 — 2026-12-17
 
 - Share the header badge layout, slide-out action slot, and hover/focus state machine via `@miorin/dsh-header-badge`,

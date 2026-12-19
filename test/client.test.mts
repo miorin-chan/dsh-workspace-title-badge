@@ -55,6 +55,7 @@ await import('../client.js')
 const stateCalls = []
 let stateFrame
 const React = {
+  Fragment: Symbol('Fragment'),
   createElement: (type, props, ...children) => ({ type, props, children }),
   useEffect: () => {},
   useRef: initial => ({ current: initial }),
@@ -254,7 +255,7 @@ function fakeGesture() {
  * @param fake - the mounted context.
  * @param options - mode, Workspaces snapshot, Session, menu state, and gesture.
  */
-function render(fake, {
+function renderTree(fake, {
   mode = 'workspace', workspaces = [], sessionId = 'session-1', t, active = null, useContextMenu,
 } = {}) {
   const { descriptor, Component } = fake.entries[0]
@@ -272,6 +273,16 @@ function render(fake, {
     ...(useContextMenu === undefined ? {} : { useContextMenu }),
   })
 }
+
+function render(fake, options) {
+  const tree = renderTree(fake, options)
+  if (tree === null) return null
+  return tree.type === React.Fragment
+    ? tree.children.find(child => child.props?.['data-session-workspace-label'] !== undefined)
+    : tree
+}
+
+const styleText = tree => tree?.children?.find(child => child.type === 'style')?.children?.[0]
 
 /** The text span, whichever optional icons surround it. */
 const labelText = node => node.children.find(child => child.props?.key === 'text').children[0]
@@ -330,8 +341,11 @@ test('hides the label when the browser never changed the grouping mode', () => {
 
 test('shows the sidebar’s display name and folder glyph beside a flat-list Session', () => {
   const fake = mount({ 'dsh.workspace.view.v5': FLAT_STORE })
-  const node = render(fake, { mode: 'flat', workspaces: [WORKSPACE] })
+  const tree = renderTree(fake, { mode: 'flat', workspaces: [WORKSPACE] })
+  const node = tree.children.find(child => child.props?.['data-session-workspace-label'] !== undefined)
+  const css = styleText(tree)
   assert.equal(node.type, 'span')
+  assert.equal(node.props['data-header-badge'], '')
   assert.equal(node.children.length, 2)
   const [folder, text] = node.children
   assert.equal(folder.type, 'span')
@@ -339,11 +353,18 @@ test('shows the sidebar’s display name and folder glyph beside a flat-list Ses
   assert.equal(folder.children[0].type, FOLDER_ICON)
   assert.equal(folder.children[0].props.size, 14)
   assert.deepEqual(text.children, ['默认工作区'])
+  assert.equal(text.props.style.maxWidth, 'var(--dsh-header-badge-max-width, 12em)')
   assert.equal(labelText(node), '默认工作区')
   assert.equal(labelTitle(node), 'hint:默认工作区')
-  // Cancels the breadcrumb's 8px trailing padding so the label sits one
-  // cluster gap from the title instead of a padding plus a gap away.
-  assert.equal(node.props.style.marginInlineStart, '-8px')
+  // Pull-back belongs in CSS so an earlier visible header action cancels it
+  // instead of losing its cluster gap.
+  assert.equal(node.props.style.marginInlineStart, undefined)
+  assert.match(css, /nav:has\(\+ div > \[data-slot="conversation\.session\.header\.actions"\] \[data-header-badge\]\)/)
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/)
+  assert.match(css, /\[data-session-workspace-label\] \{\s*margin-inline-start: -8px;/)
+  assert.match(css, /\[data-slot-item\]:has\(> :not\(style, \[hidden\]\)\) ~ \[data-slot-item\] > \[data-session-workspace-label\] \{\s*margin-inline-start: 0;/)
+  assert.match(css, /@container \(max-width: 540px\)[\s\S]*--dsh-header-badge-max-width:\s*8em/)
+  assert.match(css, /@container \(max-width: 420px\)[\s\S]*--dsh-header-badge-max-width:\s*6em/)
   // No menu service: the label stays a plain display label.
   assert.equal(menuButton(node), undefined)
   unmount(fake)
