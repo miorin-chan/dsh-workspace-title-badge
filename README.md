@@ -30,12 +30,12 @@ The screenshots show the Chinese interface.
 
 **Label and ellipsis**
 
-<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/entry-dark.png"> <img width="197"
+<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/entry-dark.png"> <img width="146"
 alt="Workspace label beside the session title with ellipsis" src="docs/assets/screenshots/entry-light.png"> </picture>
 
 **Workspace menu**
 
-<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img width="318"
+<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img width="267"
 alt="Workspace label beside the session title with its menu open" src="docs/assets/screenshots/main-light.png">
 </picture>
 
