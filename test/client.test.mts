@@ -98,6 +98,7 @@ function fakeSignal(initial) {
   let value = initial
   const listeners = new Set()
   return {
+    get subscriberCount() { return listeners.size },
     getSnapshot: () => value,
     subscribe(listener) {
       listeners.add(listener)
@@ -164,11 +165,12 @@ function fakeMenus({ views = [], ready = Promise.resolve() } = {}) {
  * optional context-menu service.
  * @param options.menus - the Client context-menu service, or undefined.
  */
-function fakeContext({ menus } = {}) {
+function fakeContext({ menus, browsers = [] } = {}) {
   const effects = []
   const namespaces = new Map()
   const entries = []
   const services = new Map()
+  const sidebar = fakeSignal(browsers)
   const ctx = {
     provide(name, value) {
       assert.equal(services.has(name), false)
@@ -187,6 +189,14 @@ function fakeContext({ menus } = {}) {
       },
     },
     slots: {
+      entriesOfSlot(name) {
+        assert.equal(name, 'sidebar.workspaces')
+        return sidebar.getSnapshot()
+      },
+      subscribe(name, listener) {
+        assert.equal(name, 'sidebar.workspaces')
+        return sidebar.subscribe(listener)
+      },
       inject(name, callback) {
         assert.equal(name, 'conversation.session.header.actions')
         return callback()
@@ -201,12 +211,13 @@ function fakeContext({ menus } = {}) {
       },
     },
     inject(deps, callback) {
+      assert.ok(!deps.includes('miorinWorkspaceArchiveFilter'), 'the badge must not consume its own service')
       if (deps.some(dep => dep === 'contextMenus' && menus === undefined)) return
       const child = { ...ctx, contextMenus: menus }
       callback(child)
     },
   }
-  return { ctx, effects, namespaces, entries, services }
+  return { ctx, effects, namespaces, entries, services, sidebar }
 }
 
 const FLAT_STORE = JSON.stringify({ groupBy: 'flat', orderBy: 'updated', sessionOrderByAccount: {} })
@@ -217,11 +228,11 @@ const FLAT_STORE = JSON.stringify({ groupBy: 'flat', orderBy: 'updated', session
  * @param modules - browser modules the bundle may require.
  * @param options.menus - the Client context-menu service, or undefined.
  */
-function mount(seed = {}, modules, { menus, hover = true } = {}) {
+function mount(seed = {}, modules, { menus, hover = true, browsers } = {}) {
   globalThis.window.localStorage = fakeStorage(seed)
   // Represent a pointer device: hover reveals the collapsed ellipsis.
   globalThis.window.matchMedia = query => ({ media: query, matches: hover })
-  const fake = fakeContext({ menus })
+  const fake = fakeContext({ menus, browsers })
   load(modules).apply(fake.ctx)
   return fake
 }
@@ -262,14 +273,14 @@ function fakeGesture() {
  * @param options - mode, Workspaces snapshot, Session, menu state, and gesture.
  */
 function renderTree(fake, {
-  mode = 'workspace', workspaces = [], sessionId = 'session-1', t, active = null, useContextMenu,
+  mode, workspaces = [], sessionId = 'session-1', t, active = null, useContextMenu,
 } = {}) {
   const { descriptor, Component } = fake.entries[0]
   const injected = descriptor.inject(sessionId)
   return Component({
     ...injected,
     useWorkspaces: selector => selector({ items: workspaces }),
-    useFlatSidebar: selector => selector(mode),
+    useFlatSidebar: selector => selector(mode ?? injected.hooks.flatSidebar.getSnapshot()),
     useMenuReady: selector => selector(injected.hooks.menuReady.getSnapshot()),
     useMenuActive: selector => selector(injected.hooks.menuActive.getSnapshot() ?? active),
     t: t ?? ((key, params) => {
@@ -334,14 +345,14 @@ test('registers its locale labels and one header entry', () => {
 })
 
 test('hides the label while the sidebar groups by workspace', () => {
-  const fake = mount()
+  const fake = mount({ 'dsh.workspace.view.v5': JSON.stringify({ groupBy: 'workspace' }) })
   assert.equal(render(fake, { workspaces: [WORKSPACE] }), null)
   unmount(fake)
 })
 
 test('hides the label when the browser never changed the grouping mode', () => {
   const fake = mount()
-  assert.equal(render(fake, { mode: 'workspace', workspaces: [WORKSPACE] }), null)
+  assert.equal(render(fake, { workspaces: [WORKSPACE] }), null)
   unmount(fake)
 })
 
@@ -405,13 +416,13 @@ test('keeps the text label when the shared icon module is missing', () => {
 
 test('reads the mode out of a wrapped persisted store', () => {
   const fake = mount({ 'dsh.workspace.view.v5': JSON.stringify({ version: 5, state: { groupBy: 'flat' } }) })
-  assert.notEqual(render(fake, { mode: 'flat', workspaces: [WORKSPACE] }), null)
+  assert.notEqual(render(fake, { workspaces: [WORKSPACE] }), null)
   unmount(fake)
 })
 
 test('fails open when the stored value is unreadable', () => {
   const fake = mount({ 'dsh.workspace.view.v5': 'not json' })
-  assert.notEqual(render(fake, { mode: 'unknown', workspaces: [WORKSPACE] }), null)
+  assert.notEqual(render(fake, { workspaces: [WORKSPACE] }), null)
   unmount(fake)
 })
 
@@ -419,7 +430,7 @@ test('fails open when storage is unavailable', () => {
   globalThis.window.localStorage = undefined
   const fake = fakeContext()
   load().apply(fake.ctx)
-  assert.notEqual(render(fake, { mode: 'unknown', workspaces: [WORKSPACE] }), null)
+  assert.notEqual(render(fake, { workspaces: [WORKSPACE] }), null)
   unmount(fake)
 })
 
@@ -439,7 +450,7 @@ test('falls back to the directory basename when the Workspace has no title', () 
 
 test('follows a grouping-mode change through the poll', () => {
   const fake = mount()
-  assert.equal(render(fake, { mode: 'workspace', workspaces: [WORKSPACE] }), null)
+  assert.equal(render(fake, { workspaces: [WORKSPACE] }), null)
 
   globalThis.window.localStorage.setItem('dsh.workspace.view.v5', FLAT_STORE)
   for (const { callback } of intervals.values()) callback()
@@ -450,15 +461,128 @@ test('follows a grouping-mode change through the poll', () => {
   unmount(fake)
 })
 
+const browserEntry = ordinaryListScope => ({ inject: () => ({ ordinaryListScope }) })
+const listScope = (groupBy, archiveFilter) => ({ excludedIds: new Set(), archiveFilter, groupBy, viewingArchiveId: null })
+const delays = () => [...intervals.values()].map(item => item.delay)
+const storage = key => { for (const listener of windowListeners.get('storage') ?? []) listener({ key }) }
+
+test('follows the active list without reading stale storage, including before a filter subscription', t => {
+  const live = fakeSignal(listScope('flat', 'default'))
+  const fake = fakeContext({ browsers: [browserEntry(live)], menus: fakeMenus() })
+  window.localStorage = fakeStorage({
+    'dsh.workspace.view.v5': JSON.stringify({ groupBy: 'workspace', archivedFilter: 'only' }),
+  })
+  const reads = t.mock.method(window.localStorage, 'getItem')
+  const writes = t.mock.method(window.localStorage, 'setItem')
+  load().apply(fake.ctx)
+  t.after(() => unmount(fake))
+  const group = fake.entries[0].descriptor.inject('session-1').hooks.flatSidebar
+  const filter = fake.services.get('miorinWorkspaceArchiveFilter')
+  const label = () => render(fake, { workspaces: [WORKSPACE] })
+  assert.equal(group.getSnapshot(), 'flat')
+  assert.ok(menuButton(label()))
+  assert.equal(filter.getSnapshot(), 'default')
+  const groups = []
+  const filters = []
+  group.subscribe(() => groups.push(group.getSnapshot()))
+  const off = filter.subscribe(() => filters.push(filter.getSnapshot()))
+  live.set(listScope('workspace-tree', 'default'))
+  assert.equal(label(), null)
+  live.set(listScope('workspace-tree', 'show'))
+  live.set({ ...live.getSnapshot(), excludedIds: new Set(['session-1']) })
+  live.set(listScope('flat', 'only'))
+  assert.ok(menuButton(label()))
+  assert.deepEqual(groups, ['workspace-tree', 'flat'])
+  assert.deepEqual(filters, ['show', 'only'])
+  off()
+  live.set(listScope('workspace', 'show'))
+  assert.equal(filter.getSnapshot(), 'show')
+  assert.equal(label(), null)
+  assert.equal(reads.mock.callCount(), 0)
+  assert.equal(writes.mock.callCount(), 0)
+  assert.deepEqual(delays(), [])
+  assert.equal(windowListeners.get('storage')?.size ?? 0, 0)
+  unmount(fake)
+  assert.equal(live.subscriberCount, 0)
+  assert.equal(fake.sidebar.subscriberCount, 0)
+  assert.equal(fake.services.size, 0)
+})
+
+test('hands off the badge and filter between browsers and resumes fallback on a collapsed list', t => {
+  const key = 'dsh.workspace.view.v5'
+  const native = { inject: () => ({}) }
+  const archive = fakeSignal(listScope('flat', 'only'))
+  const fake = mount({}, undefined, { browsers: [native, browserEntry(archive)] })
+  t.after(() => unmount(fake))
+  const group = fake.entries[0].descriptor.inject('session-1').hooks.flatSidebar
+  const filter = fake.services.get('miorinWorkspaceArchiveFilter')
+  const state = () => [group.getSnapshot(), filter.getSnapshot(), delays()]
+  const off = filter.subscribe(() => {})
+  assert.deepEqual(state(), ['workspace', 'default', [250]])
+  assert.equal(archive.subscriberCount, 0)
+  const tick = [...intervals.values()][0].callback
+  const onStorage = [...windowListeners.get('storage')][0]
+  fake.sidebar.set([browserEntry(archive), native])
+  assert.deepEqual(state(), ['flat', 'only', []])
+  assert.equal(windowListeners.get('storage').size, 0)
+  const reads = t.mock.method(window.localStorage, 'getItem')
+  window.localStorage.setItem(key, JSON.stringify({ groupBy: 'workspace-tree', archivedFilter: 'show' }))
+  tick()
+  onStorage({ key })
+  assert.equal(reads.mock.callCount(), 0)
+  assert.deepEqual(state(), ['flat', 'only', []])
+
+  const watched = fakeSignal(listScope('workspace', 'default'))
+  fake.sidebar.set([browserEntry(watched), browserEntry(archive)])
+  assert.equal(archive.subscriberCount, 0)
+  archive.set(listScope('flat', 'show'))
+  assert.deepEqual(state(), ['workspace', 'default', []])
+  watched.set(undefined)
+  assert.deepEqual(state(), ['workspace-tree', 'show', [250]])
+  assert.equal(windowListeners.get('storage').size, 1)
+  watched.set(listScope('flat', 'only'))
+  assert.deepEqual(state(), ['flat', 'only', []])
+  off()
+  fake.sidebar.set([native])
+  assert.equal(watched.subscriberCount, 0)
+  assert.deepEqual(state(), ['workspace-tree', 'show', [1000]])
+})
+
+test('polls only for missing grouping while a legacy list supplies its own archive filter', t => {
+  const key = 'dsh.workspace.view.v5'
+  const legacy = fakeSignal({ excludedIds: new Set(), archiveFilter: 'only' })
+  const fake = mount({ [key]: FLAT_STORE }, undefined, { browsers: [browserEntry(legacy)] })
+  t.after(() => unmount(fake))
+  const group = fake.entries[0].descriptor.inject('session-1').hooks.flatSidebar
+  const filter = fake.services.get('miorinWorkspaceArchiveFilter')
+  const state = () => [group.getSnapshot(), filter.getSnapshot(), delays()]
+  assert.deepEqual(state(), ['flat', 'only', [1000]])
+  const off = filter.subscribe(() => {})
+  window.localStorage.setItem(key, JSON.stringify({ state: { groupBy: 'workspace-tree' }, archivedFilter: 'default' }))
+  storage(key)
+  assert.deepEqual(state(), ['workspace-tree', 'only', [1000]])
+  legacy.set(listScope('unrecognized', 'show'))
+  window.localStorage.setItem(key, JSON.stringify({ groupBy: 'unknown-mode', archivedFilter: 'only' }))
+  storage(key)
+  assert.deepEqual(state(), ['unknown', 'show', [1000]])
+  window.localStorage.setItem(key, 'broken')
+  for (const { callback } of intervals.values()) callback()
+  assert.deepEqual(state(), ['unknown', 'show', [1000]])
+  window.localStorage.removeItem(key)
+  storage(null)
+  assert.deepEqual(state(), ['workspace', 'show', [1000]])
+  legacy.set(listScope('flat', 'unrecognized'))
+  assert.deepEqual(state(), ['workspace', 'default', [250]])
+  off()
+})
+
 test('shares the view read, changes cadence only on first/last subscription and releases it on unload', t => {
   const key = 'dsh.workspace.view.v5'
   const fake = mount()
   t.after(() => unmount(fake))
   const group = fake.entries[0].descriptor.inject('session-1').hooks.flatSidebar
   const filter = fake.services.get('miorinWorkspaceArchiveFilter')
-  const delays = () => [...intervals.values()].map(item => item.delay)
   const tick = () => [...intervals.values()][0].callback()
-  const storage = name => { for (const listener of windowListeners.get('storage')) listener({ key: name }) }
   const state = () => [group.getSnapshot(), filter.getSnapshot()]
   const groups = []
   const filters = []
@@ -688,7 +812,7 @@ test('renders the More button collapsed until the label asks for it', () => {
   assert.equal(button.children[0].type, ELLIPSIS_ICON)
 
   // Grouped mode keeps the label and its button out of the header.
-  assert.equal(render(fake, { workspaces: [WORKSPACE] }), null)
+  assert.equal(render(fake, { mode: 'workspace', workspaces: [WORKSPACE] }), null)
   // A Workspace without a path has no sidebar menu either, so no button.
   assert.equal(menuButton(render(fake, {
     mode: 'flat', workspaces: [{ ...WORKSPACE, path: undefined }],

@@ -74,11 +74,12 @@ Node.js 22.18 或更新版本直接运行 `.test.mts`。
   其余标题原样；文件夹图标取 `@deepseek-ai/dsh-client-ui-primitives` 的 `IconFolderCloseRegular`。
   两者都不可用时退化为纯标题文字，不报错、不隐藏。
   省略号图标优先用同一模块的 `IconEllipsisOutlineRegular`，缺失时用内联 SVG 三点。
-- 分组方式不是公开 API：只读 `dsh.workspace.view.v5`（ui-workspace 的持久化视图 store），
-  绝不写入；读不到时按“未知”处理并**失效打开**（显示），不要因为 DSH 改名而让功能静默消失。
+- 通过 `@miorin/dsh-session-list/scope` 跟随当前有效列表。
+  缺少实时字段时按[分组和归档筛选](docs/README.md#分组和归档筛选)回退到 `ui-workspace` 的持久化偏好，始终只读。
 - 所有访问都要 fail-safe：没有 hook、没有匹配工作区、没有标题、没有 `localStorage`、
   没有词典词条或图标模块时都保持可用或原样；不要为了显示而在控制台刷错误。
-- 轮询只在 `apply` 的 `ctx.effect` 里注册，卸载时清掉定时器与 `storage` 监听；组件里不得自行订阅。
+- 列表订阅和回退轮询只在 `apply` 的 `ctx.effect` 里注册，卸载时释放订阅、定时器与 `storage` 监听。
+  组件里不得自行订阅。
 - 标签布局与省略号悬停滑出状态机统一由构建期内联包 `@miorin/dsh-header-badge` 提供（与
   `dsh-agent-preset-switch` 共用）。
   标签默认保持弱化、单行、可截断，不挤压标题与操作区。省略号按钮默认收起，悬停标签、
@@ -104,7 +105,7 @@ Node.js 22.18 或更新版本直接运行 `.test.mts`。
 
 主版本升级由用户决定，常规迭代沿用当前主版本。
 
-- 在新检出的项目目录运行 `pnpm install --frozen-lockfile` 安装依赖并生成产物，然后运行 `npm run check`。
+- 在新检出的项目目录按[源码构建步骤](README.zh.md#从源码构建)准备共享包、生成产物并运行 `npm run check`。
   `node --test`、`tsc -p tsconfig.json`、
   `node scripts/build.mjs --check` 与 `node scripts/sync-types.mjs --check` 依次检查行为、类型、产物新鲜度与类型包版本。
 - 只改了源码时先 `node scripts/build.mjs` 重新生成 `index.js` / `client.js`，再用 `--check` 核对产物与源码。
@@ -135,8 +136,9 @@ DSH 升级后先跑 `node --test`，再在真实界面确认：
   鼠标点开再点关后，移出标签即收回，无需点击别处；Tab 聚焦时仍会滑出。
 - 右键不额外制造 Tab 停靠点；标签自身 `tabIndex: -1`，键盘仍从省略号进入。
 - 重命名菜单项能打开侧栏同一个重命名对话框；删除条目在任何位置都不出现；菜单关闭或插件卸载后没有残留的菜单 occurrence。
-- 侧栏切换分组方式后，标签在一个轮询周期（约 1 秒）内更新，按钮与标签同时出现或消失。
-- 若标签在任何分组方式下都出现，先查 `dsh.workspace.view.v5` 是否改名——这是失效打开，不是回归。
+- 共享列表切换分组后，按钮与标签随快照同时出现或消失。
+  原生侧栏和缺少分组的旧版列表在约 1 秒内跟随。
+- 若标签在任何分组方式下都出现，检查当前列表是否发布有效分组，再查回退存储的键名与格式。
 - 若删除条目重新出现，查 `dsh-client-ui-workspace` 是否改了 `workspace.delete` 贡献名，而不是放宽过滤条件。
 - 若右键失效而省略号正常，查渲染器是否仍把 `useContextMenu` 作为标准 prop 绑定到 Slot 作用域；
   手势签名见 `dsh-client-ui-context-menu/src/client/trigger.ts`。

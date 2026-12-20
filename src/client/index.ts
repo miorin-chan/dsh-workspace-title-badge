@@ -1,6 +1,6 @@
 /**
  * Browser half of `dsh-workspace-title-badge`, built from this source by
- * `node scripts/build.mjs` into the committed `client.js`.
+ * `node scripts/build.mjs` into `client.js`.
  *
  * The sidebar's "in one list" grouping mixes sessions from every Workspace and
  * draws no Workspace header; the grouped modes name each Workspace instead.
@@ -47,11 +47,11 @@
  * bridge is read-only: it never registers, mutates or dismisses the sidebar's
  * own entries.
  *
- * The grouping mode is the one exception: ui-workspace keeps it in a browser
- * store persisted as `dsh.workspace.view.v5`, and no client service exposes
- * it. A read-only poll covers same-page changes and `storage` covers other
- * windows. The optional miorinWorkspaceArchiveFilter service lets the session list
- * share this read and request its faster cadence while it needs a fallback.
+ * The active shared sidebar publishes grouping and archive filtering through
+ * `ordinaryListScope`. The native sidebar and older lists may omit some or all
+ * of this state. Only then do we watch `dsh.workspace.view.v5` for missing
+ * fields, polling for local changes and listening for `storage` across windows.
+ * We provide `miorinWorkspaceArchiveFilter` directly from those two sources.
  *
  * Fail-safety, in this order:
  * - A missing key is the shipped default (`workspace`, grouped): the label
@@ -75,6 +75,10 @@
 
 import * as React from 'react'
 import { HEADER_BADGE_CSS, isHoverCapable, renderHeaderBadge, useHeaderBadgeReveal } from '@miorin/dsh-header-badge'
+import {
+  ARCHIVE_FILTER_SERVICE, WORKSPACE_VIEW_KEY, asArchiveFilter, createOrdinaryListSource, isGroupBy,
+  type ArchiveFilter, type GroupBy as SidebarGroupBy,
+} from '@miorin/dsh-session-list/scope'
 import type { Context } from '@deepseek-ai/cordis'
 import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
 import type { BuiltInLocaleId, LocaleId } from '@deepseek-ai/dsh-client-locale/client'
@@ -121,8 +125,6 @@ declare module '@deepseek-ai/dsh-client-ui-context-menu/client' {
 const NS = 'dsh-workspace-title-badge' as const
 const SLOT = 'conversation.session.header.actions' as const
 const ENTRY_ID = 'workspace-label'
-/** ui-workspace 0.3.0-rc.4, src/client/stores.ts, createWorkspaceViewStore. */
-const VIEW_STORE_KEY = 'dsh.workspace.view.v5'
 /** The store's shipped default; a missing key means the mode was never changed. */
 const DEFAULT_GROUP_BY = 'workspace' as const
 /**
@@ -133,9 +135,7 @@ const DEFAULT_WORKSPACE_TITLE = 'default-workspace'
 /** Common locale key behind the sidebar's localized default name. */
 const DEFAULT_WORKSPACE_NAME_KEY = 'workspace.defaultName' as const
 /** Grouping modes ui-workspace persists, plus the fail-open `unknown` read. */
-const GROUP_BY_VALUES = ['flat', 'workspace', 'workspace-tree'] as const
-type GroupBy = (typeof GROUP_BY_VALUES)[number] | 'unknown'
-type ArchiveFilter = 'default' | 'show' | 'only'
+type GroupBy = SidebarGroupBy | 'unknown'
 const LABEL_POLL_MS = 1000
 const FILTER_POLL_MS = 250
 const STABLE_EMPTY_ITEMS: readonly WorkspaceView[] = []
@@ -213,15 +213,6 @@ interface SharedIconSet {
   readonly IconEllipsisOutlineRegular?: unknown
 }
 
-/**
- * One node of ui-workspace's persisted view store (`dsh.workspace.view.v5`),
- * whatever wrapper the browser stored it in; only `groupBy` is read.
- * Internal shape, verified against 0.2.2-rc.5.
- */
-interface PersistedViewNode {
-  readonly groupBy?: unknown
-}
-
 /** The menu target this plugin contributes: the sidebar Workspace identity. */
 type MenuTarget = Extract<ContextMenuTarget, { kind: typeof MENU_TARGET }>
 
@@ -271,12 +262,6 @@ const basename = (path: unknown): string => {
   return parts.length === 0 ? '' : parts[parts.length - 1]
 }
 
-/** Is this value one of the grouping modes ui-workspace persists? */
-const isGroupBy = (value: unknown): value is GroupBy => GROUP_BY_VALUES.some((mode) => mode === value)
-
-/** Narrow one JSON value to the persisted store node shape this module reads. */
-const isPersistedViewNode = (value: object): value is PersistedViewNode => 'groupBy' in value
-
 /** Is this value a shared icon component? */
 const isIconComponent = (value: unknown): value is IconComponent => typeof value === 'function'
 
@@ -288,7 +273,7 @@ const findGroupBy = (root: unknown): GroupBy | undefined => {
     if (head === undefined) break
     const { value, depth } = head
     if (value === null || typeof value !== 'object' || depth > 4) continue
-    if (isPersistedViewNode(value) && isGroupBy(value.groupBy)) return value.groupBy
+    if ('groupBy' in value && isGroupBy(value.groupBy)) return value.groupBy
     // Any stored wrapper (a zustand persist envelope, a versioned state) is
     // walked until the mode shows up; only a recognized mode is ever read.
     for (const child of Object.values(value as Readonly<Record<string, unknown>>)) {
@@ -324,17 +309,19 @@ const createSignal = <T>(initial: T): Signal<T> => {
   }
 }
 
-/** Share one read per tick. Only the archive filter crosses the plugin boundary. */
+/** Follow the winning list, sharing one read per tick only while storage is needed. */
 function watchWorkspaceView(ctx: Context, flatSidebar: Signal<GroupBy>) {
   const page = browserWindow()
+  const list = createOrdinaryListSource(ctx.slots)
   const archive = createSignal<ArchiveFilter>('default')
   let disposed = false
+  let subscribers = 0
   let previous: string | null | undefined
   let cached: { groupBy: GroupBy; filter: ArchiveFilter } = { groupBy: 'unknown', filter: 'default' }
-  const readView = () => {
+  const readStoredView = () => {
     let raw: string | null | undefined
     try {
-      raw = page?.localStorage?.getItem(VIEW_STORE_KEY)
+      raw = page?.localStorage?.getItem(WORKSPACE_VIEW_KEY)
     } catch {
       // Denied storage is unknown. Only a missing key selects the shipped grouping.
     }
@@ -347,52 +334,66 @@ function watchWorkspaceView(ctx: Context, flatSidebar: Signal<GroupBy>) {
     const filter = typeof view === 'object' && view !== null && 'archivedFilter' in view ? view.archivedFilter : undefined
     cached = {
       groupBy: raw === null ? DEFAULT_GROUP_BY : findGroupBy(view) ?? 'unknown',
-      filter: filter === 'show' || filter === 'only' ? filter : 'default',
+      filter: asArchiveFilter(filter),
     }
     return cached
   }
-  const read = () => {
-    if (disposed) return
-    const view = readView()
-    flatSidebar.set(view.groupBy)
-    archive.set(view.filter)
-  }
-  const onStorage = (event: StorageEvent) => {
-    if (event.key === null || event.key === VIEW_STORE_KEY) read()
-  }
 
   let timer: number | undefined
-  let subscribers = 0
-  const poll = (delay: number) => {
-    if (timer !== undefined) page?.clearInterval(timer)
-    timer = page?.setInterval(read, delay)
+  let pollMs: number | undefined
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === null || event.key === WORKSPACE_VIEW_KEY) sync()
   }
-  read()
-  const unprovide = ctx.provide('miorinWorkspaceArchiveFilter', {
+  function poll(delay: number | undefined) {
+    if (!page || delay === pollMs) return
+    if (timer !== undefined) page.clearInterval(timer)
+    if (delay === undefined) page.removeEventListener('storage', onStorage)
+    else if (pollMs === undefined) page.addEventListener('storage', onStorage)
+    timer = delay === undefined ? undefined : page.setInterval(sync, delay)
+    pollMs = delay
+  }
+
+  function sync() {
+    if (disposed) return
+    // A queued storage event or timer may outlive the browser that needed it.
+    const scope = list.getSnapshot()
+    if (scope?.groupBy !== undefined) {
+      poll(undefined)
+      flatSidebar.set(scope.groupBy)
+      archive.set(scope.archiveFilter)
+      return
+    }
+    poll(!scope && subscribers > 0 ? FILTER_POLL_MS : LABEL_POLL_MS)
+    const stored = readStoredView()
+    flatSidebar.set(stored.groupBy)
+    archive.set(scope?.archiveFilter ?? stored.filter)
+  }
+
+  const unprovide = ctx.provide(ARCHIVE_FILTER_SERVICE, {
     // React reads before subscribing. Refresh a slow poll's stale snapshot
     // without publishing a header update during the list's render.
-    getSnapshot: () => subscribers || disposed ? archive.getSnapshot() : readView().filter,
+    getSnapshot() {
+      if (disposed || subscribers > 0) return archive.getSnapshot()
+      return list.getSnapshot()?.archiveFilter ?? readStoredView().filter
+    },
     subscribe(listener: () => void) {
       if (disposed) return () => {}
-      if (++subscribers === 1) {
-        read()
-        poll(FILTER_POLL_MS)
-      }
+      if (++subscribers === 1) sync()
       let off: (() => void) | undefined = archive.subscribe(listener)
       return () => {
         if (!off) return
         off()
         off = undefined
-        if (--subscribers === 0 && !disposed) poll(LABEL_POLL_MS)
+        if (--subscribers === 0 && !disposed && pollMs === FILTER_POLL_MS) poll(LABEL_POLL_MS)
       }
     },
   })
-  if (!subscribers) poll(LABEL_POLL_MS)
-  page?.addEventListener('storage', onStorage)
+  const stopList = list.subscribe(sync)
+  sync()
   return () => {
     disposed = true
-    if (timer !== undefined) page?.clearInterval(timer)
-    page?.removeEventListener('storage', onStorage)
+    stopList()
+    poll(undefined)
     unprovide()
   }
 }
