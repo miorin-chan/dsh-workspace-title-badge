@@ -142,3 +142,6 @@ DSH 升级后先跑 `node --test`，再在真实界面确认：
 - 若删除条目重新出现，查 `dsh-client-ui-workspace` 是否改了 `workspace.delete` 贡献名，而不是放宽过滤条件。
 - 若右键失效而省略号正常，查渲染器是否仍把 `useContextMenu` 作为标准 prop 绑定到 Slot 作用域；
   手势签名见 `dsh-client-ui-context-menu/src/client/trigger.ts`。
+- 功能截图场景定义在 `scripts/shots.mts`，
+  由公开工具 [`@miorin/dsh-plugin-shots`](https://github.com/miorin-chan/dsh-plugin-shots) 驱动（运行
+  `npx @miorin/dsh-plugin-shots` 产候选图，加 `--write` 原地更新 `docs/assets/screenshots/`）。
