@@ -1,0 +1,50 @@
+{
+  "version": 1,
+  "owner": "@miorin/dsh-workspace-title-badge",
+  "items": [
+    {
+      "id": "enabled",
+      "control": "switch",
+      "title": {
+        "de": "Arbeitsbereichsname im Sitzungskopf",
+        "en": "Workspace Title Badge",
+        "es": "Nombre del espacio de trabajo en la cabecera de la sesión",
+        "fr": "Nom de l'espace de travail dans l'en-tête de session",
+        "ja": "セッションヘッダーにワークスペース名",
+        "pt": "Nome do espaço de trabalho no cabeçalho da sessão",
+        "ru": "Имя рабочей области в заголовке сеанса",
+        "zh": "工作区标题标签"
+      },
+      "options": [
+        {
+          "id": "on",
+          "label": {
+            "de": "Ein",
+            "en": "On",
+            "es": "Activado",
+            "fr": "Activé",
+            "ja": "オン",
+            "pt": "Ativado",
+            "ru": "Вкл.",
+            "zh": "开启"
+          },
+          "target": { "enabled": true }
+        },
+        {
+          "id": "off",
+          "label": {
+            "de": "Aus",
+            "en": "Off",
+            "es": "Desactivado",
+            "fr": "Désactivé",
+            "ja": "オフ",
+            "pt": "Desativado",
+            "ru": "Выкл.",
+            "zh": "关闭"
+          },
+          "target": { "enabled": false }
+        }
+      ]
+    }
+  ]
+}
