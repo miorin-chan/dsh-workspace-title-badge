@@ -6,7 +6,7 @@
 ## 范围与项目文档
 
 在侧栏采用单列表时，于会话标题旁显示所属工作区。
-本项目仍保持独立安装和启停，同时参与 `@miorin/dsh-atlas-workspace` 聚合包；两者使用同一行 id，不能同时安装。
+本项目作为独立插件安装和启停，并可由 `@miorin/dsh-atlas-atlas` / `@miorin/dsh-atlas-profile` 按需管理。
 
 [README.md](README.md) 为英文用户说明，[README.zh.md](README.zh.md) 为中文版本。
 [DESIGN.md](DESIGN.md) 是产品设计入口，变更产品行为前先阅读；它说明用户问题、预期体验、边界范围与可观察的成功标准。
@@ -17,11 +17,9 @@
 新增设计记录放在 `docs/` 并登记到索引。插件详情页要整体短、每项一眼能懂。
 只展示用户当下需要知道或操作的内容，细节按需展开。
 
-## 工作区聚合
+## Atlas 集成
 
-本插件属于 `@miorin/dsh-atlas-workspace` 聚合包。
-新增工作区相关能力时，同步更新聚合包的 `aggregate.yml` 与文档，并保持本插件的行 id 稳定。
-聚合包与本插件不能同时安装。
+本插件独立安装并保持行 id 稳定，可由 `@miorin/dsh-atlas-atlas` 与 `@miorin/dsh-atlas-profile` 按需启用。
 
 ## 结构
 
@@ -64,8 +62,7 @@ Node.js 22.18 或更新版本直接运行 `.test.mts`。
 - 新实现限于 DSH 支持的插件 API 和扩展点。
   禁止修改 DSH 源码或安装产物，也禁止用全局猴子补丁或覆写内部实现绕过边界。
   扩展点不足时说明缺口，并将实现限制在插件能力内。
-- 本项目独立成包、独立启用/停用；通过 `@miorin/dsh-atlas-workspace` 聚合包组合时只插入同一行 id，不复制代码，
-  也不要让别的插件 import 本包的 `client.js`。
+- 本项目独立成包、独立启用/停用，保持行 id 稳定，不要让别的插件 import 本包的 `client.js`。
 - 显示位置只用公开面：`conversation.session.header.actions` 列表槽 + 标准 hook `useWorkspaces`；
   条目通过 `inject(sessionId)` 拿会话身份。
   列表按 `order` 升序紧跟标题渲染，条目必须用领先的负 `order`（快于 preset 标签的 `-10`）才能占住标题后第一位。

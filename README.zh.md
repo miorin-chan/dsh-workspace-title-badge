@@ -6,8 +6,8 @@
 
 - 沿用侧栏文件夹图标与 `default-workspace` 默认名本地化；在按工作区分组视图或无工作区归属的会话中自动隐藏。
 - 需要 DeepSeek Harness `>=0.3.0-alpha.1 <0.3.1-0`。
-  本插件已包含于 **工作区模块化改良计划**（`@miorin/dsh-atlas-workspace`），两者请勿同时安装。
-- 单独安装时，从 **插件 → 添加插件** 选择构建好的目录，也可通过 `plugin_manager` 安装。
+  可独立安装 `@miorin/dsh-workspace-title-badge`，或通过 **模块模块化改良计划**（`@miorin/dsh-atlas-atlas`）按需启用。
+- 本地安装时，从 **插件 → 添加插件** 选择构建好的目录，也可通过 `plugin_manager` 安装。
   构建产物已包含共享的标签和列表辅助代码。
 
 ## 从源码构建
