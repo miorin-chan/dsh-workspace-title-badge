@@ -11,8 +11,7 @@
 浏览器保存偏好失败时，侧栏仍能切换分组和归档筛选。
 为跟上用户看到的列表，[客户端入口](../src/client/index.ts) 通过 `@miorin/dsh-session-list/scope` 的
 `createOrdinaryListSource(ctx.slots)` 订阅 `sidebar.workspaces` 中当前生效的列表。
-切换提供方时释放旧订阅。这个子入口在构建时内联，只包含读取列表状态所需的代码，
-许可见[共享列表许可证](../LICENSE.dsh-session-list)。
+切换提供方时释放旧订阅。这个子入口在构建时内联，只包含读取列表状态所需的代码。
 
 | 当前列表 | 标题标签依据 | 对外提供的归档筛选 | 本地存储检查 |
 | --- | --- | --- | --- |

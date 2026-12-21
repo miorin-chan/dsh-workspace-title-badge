@@ -27,7 +27,6 @@
     "atlas/settings.json",
     "locale/*.json",
     "icon.svg",
-    "LICENSE.dsh-session-list",
     "README.md",
     "README.zh.md",
     "DESIGN.md",
