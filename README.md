@@ -7,8 +7,7 @@ and right-click menu exposing workspace actions without **Delete**.
 
 - Uses the sidebar's folder icon and default-name localization (`default-workspace`).
   The label hides in grouped sidebar views and standalone sessions.
-- Install `@miorin/dsh-workspace-title-badge` on its own or enable it
-  via **Atlas Modular Improvement Plan** (`@miorin/dsh-atlas-atlas`).
+- Install `@miorin/dsh-workspace-title-badge` to use the plugin.
 - For a local installation, select the built directory under **Plugins → Add plugin** or use `plugin_manager`.
   The build includes the shared badge and list helpers.
 

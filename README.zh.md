@@ -5,7 +5,7 @@
 在侧栏单列表模式下于会话标题旁显示所属工作区名，悬停展开省略号或右键即可打开不含 **删除** 的工作区操作菜单。
 
 - 沿用侧栏文件夹图标与 `default-workspace` 默认名本地化；在按工作区分组视图或无工作区归属的会话中自动隐藏。
-- 可独立安装 `@miorin/dsh-workspace-title-badge`，或通过 **模块模块化改良计划**（`@miorin/dsh-atlas-atlas`）按需启用。
+- 可直接安装 `@miorin/dsh-workspace-title-badge`。
 - 本地安装时，从 **插件 → 添加插件** 选择构建好的目录，也可通过 `plugin_manager` 安装。
   构建产物已包含共享的标签和列表辅助代码。
 
