@@ -1,12 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.1.6 — 2026-12-22
 
 - Adopt shared `HEADER_BADGE_CSS` and the `12em` default text cap from `@miorin/dsh-header-badge`
   so the session title keeps its width ahead of header actions, hover-reveal does not shift the title,
   and `prefers-reduced-motion: reduce` disables transitions.
 - Tighten the workspace name cap on narrow rows (`8em` at `<= 540px`, `6em` at `<= 420px`) via `@container`.
 - Scope the `-8px` leading pull-back to when the workspace badge is the first rendered item in `header.actions`.
+- Follow the active session list for workspace grouping and archive filters, expose the native switch to Atlas,
+  shorten the detail page, and align localized copy.
 
 ## 0.1.5 — 2026-12-17
 

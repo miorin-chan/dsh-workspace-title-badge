@@ -95,8 +95,10 @@ import type {
 import type { ConversationHeaderActionOwnerProps } from '@deepseek-ai/dsh-client-ui-conversation/client'
 import type { IconProps } from '@deepseek-ai/dsh-client-ui-primitives'
 // Side-effect type imports: they load the declaration merges behind the
-// renderer's `ctx.slots` service and ui-workspace's `workspace` menu target.
+// renderer's `ctx.slots` service, ui-sidebar's `sidebar.workspaces` slot, and
+// ui-workspace's `workspace` menu target.
 import type {} from '@deepseek-ai/dsh-client-ui-renderer/client'
+import type {} from '@deepseek-ai/dsh-client-ui-sidebar/client'
 import type { ComposedProps, LocaleDictOf, TranslateNS } from '@deepseek-ai/dsh-client-ui-slots'
 import type {} from '@deepseek-ai/dsh-client-ui-workspace/client'
 import type { SessionId } from '@deepseek-ai/dsh-session/types'
