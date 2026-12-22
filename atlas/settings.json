@@ -7,13 +7,13 @@
       "control": "switch",
       "group": "@miorin/dsh-atlas-profile#find",
       "title": {
-        "de": "Arbeitsbereichsname im Sitzungskopf",
+        "de": "Arbeitsbereich neben dem Titel",
         "en": "Workspace Title Badge",
-        "es": "Nombre del espacio de trabajo en la cabecera de la sesión",
-        "fr": "Nom de l'espace de travail dans l'en-tête de session",
-        "ja": "セッションヘッダーにワークスペース名",
-        "pt": "Nome do espaço de trabalho no cabeçalho da sessão",
-        "ru": "Имя рабочей области в заголовке сеанса",
+        "es": "Espacio de trabajo junto al título",
+        "fr": "Espace de travail à côté du titre",
+        "ja": "ワークスペースのタイトルバッジ",
+        "pt": "Espaço de trabalho ao lado do título",
+        "ru": "Рабочая область рядом с заголовком",
         "zh": "工作区标题标签"
       },
       "options": [
