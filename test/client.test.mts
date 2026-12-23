@@ -44,10 +44,6 @@ globalThis.window = {
   removeEventListener(type, listener) {
     windowListeners.get(type)?.delete(listener)
   },
-  // Desktop pointer by default; `mount` can override per test.
-  matchMedia(query) {
-    return { media: query, matches: true }
-  },
 }
 await import('../client.js')
 
@@ -207,10 +203,8 @@ const FLAT_STORE = JSON.stringify({ groupBy: 'flat', orderBy: 'updated', session
  * @param modules - browser modules the bundle may require.
  * @param options.menus - the Client context-menu service, or undefined.
  */
-function mount(seed = {}, modules, { menus, hover = true, browsers } = {}) {
+function mount(seed = {}, modules, { menus, browsers } = {}) {
   globalThis.window.localStorage = fakeStorage(seed)
-  // Represent a pointer device: hover reveals the collapsed ellipsis.
-  globalThis.window.matchMedia = query => ({ media: query, matches: hover })
   const fake = fakeContext({ menus, browsers })
   load(modules).apply(fake.ctx)
   return fake
@@ -282,18 +276,8 @@ const styleText = tree => tree?.children?.find(child => child.type === 'style')?
 
 /** The text span, whichever optional icons surround it. */
 const labelText = node => node.children.find(child => child.props?.key === 'text').children[0]
-/** The hint tooltip belongs to the name, not to the whole cluster. */
+/** The hint tooltip on the read-only label text. */
 const labelTitle = node => node.children.find(child => child.props?.key === 'text').props.title
-/** Depth-first search through the fake React tree. */
-const findNode = (children, predicate) => {
-  for (const child of children ?? []) {
-    if (child === null || typeof child !== 'object') continue
-    if (predicate(child)) return child
-    const found = findNode(child.children, predicate)
-    if (found !== undefined) return found
-  }
-  return undefined
-}
 /** The interactive badge button when a menu is available. */
 const menuButton = node => (node?.props?.['data-session-workspace-menu'] !== undefined ? node : undefined)
 /** Any legacy slide-out action slot (must not be rendered in default direct-click mode). */
