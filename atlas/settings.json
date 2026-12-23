@@ -5,7 +5,21 @@
     {
       "id": "enabled",
       "control": "switch",
-      "group": "@miorin/dsh-atlas-profile#find",
+      "group": "@miorin/dsh-atlas-profile#workspace",
+      "surface": ["titlebar"],
+      "landmark": {
+        "anchor": "workspace-title-badge",
+        "text": {
+          "de": "Der Arbeitsbereich der Sitzung erscheint als Kennzeichnung neben dem Titel.",
+          "en": "The current session’s workspace appears as a badge right beside the session title.",
+          "es": "El espacio de trabajo aparece como una etiqueta junto al título de la sesión.",
+          "fr": "L’espace de travail s’affiche sous forme de badge à côté du titre de la session.",
+          "ja": "セッションタイトルの横に所属ワークスペースのバッジが表示されます。",
+          "pt": "O espaço de trabalho aparece como uma etiqueta ao lado do título da sessão.",
+          "ru": "Рабочая область отображается в виде метки рядом с заголовком сеанса.",
+          "zh": "会话标题旁会显示所属工作区标签。"
+        }
+      },
       "title": {
         "de": "Arbeitsbereich neben dem Titel",
         "en": "Workspace Title Badge",

@@ -606,6 +606,7 @@ function WorkspaceLabel({
     style: WORKSPACE_BADGE_STYLE,
     rootProps: {
       'data-session-workspace-label': '',
+      'data-atlas-landmark': 'workspace-title-badge',
     },
     trigger: menuTarget !== undefined
       ? {
