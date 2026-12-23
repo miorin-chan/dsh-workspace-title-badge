@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Switch to `@miorin/dsh-header-badge`'s default direct-click mode: clicking
+  or right-clicking the workspace badge directly opens (and re-clicking toggles closed) the bridged workspace menu
+  without sliding out a trailing ellipsis button on hover.
+
 ## 0.1.6 — 2026-12-22
 
 - Adopt shared `HEADER_BADGE_CSS` and the `12em` default text cap from `@miorin/dsh-header-badge`

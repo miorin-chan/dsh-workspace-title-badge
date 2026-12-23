@@ -51,37 +51,16 @@ globalThis.window = {
 }
 await import('../client.js')
 
-/** Values passed to React state setters during one test, in call order. */
-const stateCalls = []
-let stateFrame
 const React = {
   Fragment: Symbol('Fragment'),
   createElement: (type, props, ...children) => ({ type, props, children }),
   useEffect: () => {},
   useRef: initial => ({ current: initial }),
-  useState(initial) {
-    const frame = stateFrame
-    const index = frame === undefined ? 0 : frame.next++
-    return [frame?.values[index] ?? (typeof initial === 'function' ? initial() : initial), value => {
-      stateCalls.push(value)
-      if (frame !== undefined) frame.values[index] = value
-    }]
-  },
-}
-
-/** Re-render one entry with the state left by its previous event handlers. */
-function renderSequence(fake, options) {
-  const values = []
-  return () => {
-    stateFrame = { values, next: 0 }
-    try { return render(fake, options) } finally { stateFrame = undefined }
-  }
+  useState: initial => [typeof initial === 'function' ? initial() : initial, () => {}],
 }
 /** Marker standing in for the shared folder icon component. */
 const FOLDER_ICON = function IconFolderCloseRegular() { return null }
-/** Marker standing in for the shared ellipsis glyph. */
-const ELLIPSIS_ICON = function IconEllipsisOutlineRegular() { return null }
-const PRIMITIVES = { IconFolderCloseRegular: FOLDER_ICON, IconEllipsisOutlineRegular: ELLIPSIS_ICON }
+const PRIMITIVES = { IconFolderCloseRegular: FOLDER_ICON }
 const load = ({ primitives = PRIMITIVES } = {}) => registration.factory(moduleName => {
   if (moduleName === 'react') return React
   if (moduleName === '@deepseek-ai/dsh-client-ui-primitives') {
@@ -315,10 +294,10 @@ const findNode = (children, predicate) => {
   }
   return undefined
 }
-/** The collapsible slot that holds the ellipsis button. */
-const menuSlot = node => node.children.find(child => child.props?.key === 'menuSlot')
-/** The optional ellipsis button, nested in its reveal slot. */
-const menuButton = node => findNode(node.children, child => child.props?.['data-session-workspace-menu'] !== undefined)
+/** The interactive badge button when a menu is available. */
+const menuButton = node => (node?.props?.['data-session-workspace-menu'] !== undefined ? node : undefined)
+/** Any legacy slide-out action slot (must not be rendered in default direct-click mode). */
+const menuSlot = node => node?.children?.find(child => child?.props?.['data-header-badge-action-slot'] !== undefined)
 
 const WORKSPACE = {
   workspaceId: 'w-1',
@@ -784,135 +763,42 @@ test('joins nested actions onto the same sidebar occurrence', async () => {
   unmount(fake)
 })
 
-test('renders the More button collapsed until the label asks for it', () => {
+test('renders the workspace badge directly as a clickable trigger without a slide-out button', () => {
   const menus = fakeMenus()
   const fake = mount({ 'dsh.workspace.view.v5': FLAT_STORE }, undefined, { menus })
   const node = render(fake, { mode: 'flat', workspaces: [WORKSPACE] })
-  const slot = menuSlot(node)
   const button = menuButton(node)
-  assert.ok(slot)
   assert.ok(button)
-  // Zero-width slot, clipped button, no divider: the header keeps its space.
-  assert.equal(slot.props.style.width, 0)
-  // `clip` keeps focus from scrolling the collapsed 0-width wrapper.
-  assert.equal(slot.props.style.overflow, 'clip')
-  assert.equal(slot.props.style.marginInlineStart, '-4px')
-  assert.match(slot.props.style.transition, /width 160ms/)
+  assert.equal(button, node)
+  assert.equal(menuSlot(node), undefined)
+  assert.equal(node.children.length, 2)
   assert.equal(node.children.some(child => child.props?.key === 'divider'), false)
   assert.equal(button.type, 'button')
+  assert.equal(button.props['data-header-badge'], '')
+  assert.equal(button.props['data-header-badge-trigger'], '')
+  assert.equal(button.props['aria-label'], 'menu:默认工作区')
+  assert.equal(button.props.title, 'menu:默认工作区')
   assert.equal(button.props['aria-haspopup'], 'menu')
   assert.equal(button.props['aria-expanded'], false)
   // The shared popup exempts explicit triggers from outside-click dismissal.
   assert.equal(button.props['data-context-menu-trigger'], '')
-  assert.equal(button.props.style.width, '24px')
   assert.equal(button.props.style.height, '24px')
-  assert.equal(button.props.style.color, 'var(--dsw-alias-label-tertiary)')
-  assert.equal(button.props.style.opacity, 0)
-  assert.equal(button.props.style.pointerEvents, 'none')
-  assert.equal(button.children[0].type, ELLIPSIS_ICON)
+  assert.equal(button.props.style['--dsh-header-badge-color'], 'var(--dsw-alias-label-secondary)')
+  assert.equal(button.props.style.marginInlineStart, undefined)
+  // No hover-reveal pointer handlers on the root: hover highlight is pure CSS.
+  assert.equal(button.props.onPointerEnter, undefined)
+  assert.equal(button.props.onPointerLeave, undefined)
 
-  // Grouped mode keeps the label and its button out of the header.
+  // Grouped mode keeps the badge out of the header.
   assert.equal(render(fake, { mode: 'workspace', workspaces: [WORKSPACE] }), null)
-  // A Workspace without a path has no sidebar menu either, so no button.
-  assert.equal(menuButton(render(fake, {
-    mode: 'flat', workspaces: [{ ...WORKSPACE, path: undefined }],
-  })), undefined)
+  // A Workspace without a path has no sidebar menu either, so it stays a plain span.
+  const noPath = render(fake, { mode: 'flat', workspaces: [{ ...WORKSPACE, path: undefined }] })
+  assert.equal(noPath.type, 'span')
+  assert.equal(menuButton(noPath), undefined)
   unmount(fake)
 })
 
-test('reveals the button on hover and on keyboard focus', () => {
-  const menus = fakeMenus()
-  const fake = mount({ 'dsh.workspace.view.v5': FLAT_STORE }, undefined, { menus })
-  const node = render(fake, { mode: 'flat', workspaces: [WORKSPACE] })
-  assert.equal(typeof node.props.onPointerEnter, 'function')
-  assert.equal(typeof node.props.onPointerLeave, 'function')
-  const button = menuButton(node)
-
-  stateCalls.length = 0
-  node.props.onPointerEnter()
-  assert.deepEqual(stateCalls, [true])
-  stateCalls.length = 0
-  node.props.onPointerLeave()
-  assert.deepEqual(stateCalls, [false])
-  stateCalls.length = 0
-  button.props.onFocus({ currentTarget: { matches: selector => selector === ':focus-visible' } })
-  assert.deepEqual(stateCalls, [true])
-  stateCalls.length = 0
-  button.props.onFocus({
-    currentTarget: {
-      matches: selector => selector === ':focus-visible',
-      hasAttribute: name => name === 'data-dsh-automatic-focus',
-    },
-  })
-  assert.deepEqual(stateCalls, [false], 'ring-suppressed automatic focus does not hold the button open')
-  stateCalls.length = 0
-  button.props.onBlur()
-  assert.deepEqual(stateCalls, [false])
-  unmount(fake)
-})
-
-test('re-hides the More button after a pointer toggle without requiring blur', () => {
-  const menus = fakeMenus()
-  const fake = mount({ 'dsh.workspace.view.v5': FLAT_STORE }, undefined, { menus })
-  const next = renderSequence(fake, { mode: 'flat', workspaces: [WORKSPACE] })
-  const stopPropagation = () => {}
-  const pointerFocus = { currentTarget: { matches: () => false } }
-  const click = {
-    stopPropagation,
-    currentTarget: { focus() {}, getBoundingClientRect: () => ({ left: 0, bottom: 0 }) },
-  }
-
-  next().props.onPointerEnter()
-  menuButton(next()).props.onPointerDown({ stopPropagation })
-  menuButton(next()).props.onFocus(pointerFocus)
-  menuButton(next()).props.onClick(click)
-  assert.equal(menuButton(next()).props['aria-expanded'], true)
-  menuButton(next()).props.onPointerDown({ stopPropagation })
-  menuButton(next()).props.onFocus(pointerFocus)
-  menuButton(next()).props.onClick(click)
-  assert.equal(menuButton(next()).props['aria-expanded'], false)
-  assert.equal(menuSlot(next()).props.style.width, '24px')
-  next().props.onPointerLeave()
-  assert.equal(menuSlot(next()).props.style.width, 0)
-
-  // Switching to the keyboard can reveal it even without a fresh focus event.
-  menuButton(next()).props.onKeyDown({ key: 'Enter', currentTarget: { matches: selector => selector === ':focus-visible' } })
-  assert.equal(menuSlot(next()).props.style.width, '24px')
-  // A pointer press can take over the still-focused button without a new focus event.
-  next().props.onPointerEnter()
-  menuButton(next()).props.onPointerDown({ stopPropagation })
-  next().props.onPointerLeave()
-  assert.equal(menuSlot(next()).props.style.width, 0)
-  unmount(fake)
-})
-
-test('keeps the button revealed while its menu is open', () => {
-  const menus = fakeMenus()
-  const fake = mount({ 'dsh.workspace.view.v5': FLAT_STORE }, undefined, { menus })
-  const open = { kind: MENU_TARGET, value: { workspaceId: 'w-1' } }
-  const node = render(fake, { mode: 'flat', workspaces: [WORKSPACE], active: open })
-  const slot = menuSlot(node)
-  const button = menuButton(node)
-  assert.equal(slot.props.style.width, '24px')
-  assert.equal(slot.props.style.marginInlineStart, 0)
-  assert.equal(button.props.style.opacity, 1)
-  assert.equal(button.props.style.transform, 'none')
-  assert.equal(button.props.style.pointerEvents, 'auto')
-  assert.equal(button.props['aria-expanded'], true)
-  unmount(fake)
-})
-
-test('keeps the button visible where the pointer cannot hover', () => {
-  const menus = fakeMenus()
-  const fake = mount({ 'dsh.workspace.view.v5': FLAT_STORE }, undefined, { menus, hover: false })
-  const node = render(fake, { mode: 'flat', workspaces: [WORKSPACE] })
-  assert.equal(menuSlot(node).props.style.width, '24px')
-  assert.equal(menuButton(node).props.style.opacity, 1)
-  assert.equal(menuButton(node).props['aria-expanded'], false)
-  unmount(fake)
-})
-
-test('opens the bridged target at the button’s bottom-left', () => {
+test('opens the bridged target at the badge’s bottom-left on left-click', () => {
   const menus = fakeMenus()
   const fake = mount({ 'dsh.workspace.view.v5': FLAT_STORE }, undefined, { menus })
   const node = render(fake, { mode: 'flat', workspaces: [WORKSPACE] })
@@ -939,7 +825,7 @@ test('opens the bridged target at the button’s bottom-left', () => {
   unmount(fake)
 })
 
-test('binds the official right-click gesture to the same target as the button', () => {
+test('binds the official right-click gesture to the same target on the clickable badge', () => {
   const menus = fakeMenus()
   const gesture = fakeGesture()
   const fake = mount({ 'dsh.workspace.view.v5': FLAT_STORE }, undefined, { menus })
@@ -957,20 +843,21 @@ test('binds the official right-click gesture to the same target as the button', 
   assert.equal(gesture.calls.bound.length, 1)
   assert.deepEqual(gesture.calls.bound[0].target, menus.calls.opened[0].target)
   assert.equal(gesture.calls.bound[0].target.kind, MENU_TARGET)
-  // Right-click joins the pointer gesture without adding a second keyboard
-  // stop; the ellipsis button owns that role.
-  assert.equal(gesture.calls.bound[0].handlers.tabIndex, -1)
-  assert.equal(node.props.tabIndex, -1)
+  // The badge itself is the single Tab stop in the header.
+  assert.equal(gesture.calls.bound[0].handlers.tabIndex, undefined)
+  assert.equal(node.props.tabIndex, 0)
   assert.equal(typeof node.props.onContextMenu, 'function')
+  assert.equal(typeof node.props.onKeyDown, 'function')
   unmount(fake)
 })
 
 test('leaves right-click native without the gesture factory or a menu service', () => {
   const withMenus = mount({ 'dsh.workspace.view.v5': FLAT_STORE }, undefined, { menus: fakeMenus() })
   const unbound = render(withMenus, { mode: 'flat', workspaces: [WORKSPACE] })
+  assert.equal(unbound.type, 'button')
   assert.equal(unbound.props.onContextMenu, undefined)
   assert.equal(unbound.props.tabIndex, undefined)
-  // The button still opens the bridged menu; only the extra gesture is gone.
+  // Left-click still opens the bridged menu; only the extra gesture is gone.
   assert.ok(menuButton(unbound))
   unmount(withMenus)
 
@@ -979,6 +866,7 @@ test('leaves right-click native without the gesture factory or a menu service', 
   const noService = render(withoutMenus, {
     mode: 'flat', workspaces: [WORKSPACE], useContextMenu: gesture.useContextMenu,
   })
+  assert.equal(noService.type, 'span')
   assert.equal(noService.props.onContextMenu, undefined)
   assert.equal(gesture.calls.bound.length, 0)
   unmount(withoutMenus)
@@ -992,6 +880,7 @@ test('binds right-click only where the sidebar row has a path', () => {
     workspaces: [{ ...WORKSPACE, path: undefined }],
     useContextMenu: gesture.useContextMenu,
   })
+  assert.equal(node.type, 'span')
   assert.equal(menuButton(node), undefined)
   assert.equal(node.props.onContextMenu, undefined)
   assert.equal(gesture.calls.bound.length, 0)
@@ -1025,7 +914,7 @@ test('closes its own menu on a second press', () => {
   unmount(fake)
 })
 
-test('marks the button expanded while its own target is open', () => {
+test('marks the badge expanded while its own target is open', () => {
   const menus = fakeMenus()
   const fake = mount({ 'dsh.workspace.view.v5': FLAT_STORE }, undefined, { menus })
   const open = { kind: MENU_TARGET, value: { workspaceId: 'w-1' } }
@@ -1035,15 +924,13 @@ test('marks the button expanded while its own target is open', () => {
   unmount(fake)
 })
 
-test('falls back to a local ellipsis glyph without the shared icon module', () => {
+test('keeps the text trigger button without the shared icon module', () => {
   const menus = fakeMenus()
   const fake = mount({ 'dsh.workspace.view.v5': FLAT_STORE }, { primitives: null }, { menus })
   const node = render(fake, { mode: 'flat', workspaces: [WORKSPACE] })
-  // Text plus the reveal slot; the button itself sits inside the slot.
-  assert.equal(node.children.length, 2)
-  const button = menuButton(node)
-  assert.equal(button.children[0].type, 'svg')
-  assert.equal(button.children[0].props.width, 16)
-  assert.equal(button.children[0].children.length, 3)
+  assert.equal(node.type, 'button')
+  assert.equal(node.children.length, 1)
+  assert.equal(labelText(node), '默认工作区')
+  assert.ok(menuButton(node))
   unmount(fake)
 })

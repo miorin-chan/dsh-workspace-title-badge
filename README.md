@@ -2,8 +2,8 @@
 
 [简体中文](README.zh.md)
 
-Displays each session's workspace name beside its title in flat-list mode, with an ellipsis
-and right-click menu exposing workspace actions without **Delete**.
+Displays each session's workspace name beside its title in flat-list mode; left-clicking
+or right-clicking the badge opens the workspace menu without **Delete**.
 
 - Uses the sidebar's folder icon and default-name localization (`default-workspace`).
   The label hides in grouped sidebar views and standalone sessions.
@@ -27,14 +27,14 @@ npm run check
 
 The screenshots show the Chinese interface.
 
-**Label and ellipsis**
+**Workspace badge**
 
-<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/entry-dark.png"> <img width="146"
-alt="Workspace label beside the session title with ellipsis" src="docs/assets/screenshots/entry-light.png"> </picture>
+<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/entry-dark.png"> <img
+width="155" alt="Workspace label beside the session title" src="docs/assets/screenshots/entry-light.png"> </picture>
 
 **Workspace menu**
 
-<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img width="267"
+<picture> <source media="(prefers-color-scheme: dark)" srcset="docs/assets/screenshots/main-dark.png"> <img width="202"
 alt="Workspace label beside the session title with its menu open" src="docs/assets/screenshots/main-light.png">
 </picture>
 

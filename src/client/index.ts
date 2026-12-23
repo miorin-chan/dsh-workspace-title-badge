@@ -6,9 +6,9 @@
  * draws no Workspace header; the grouped modes name each Workspace instead.
  * This module puts the open Session's Workspace name immediately after the
  * Session title in the conversation header, and only while the sidebar lists
- * sessions flat. An ellipsis button beside that name opens the sidebar
- * Workspace's own "More" menu without its delete action; right-clicking the
- * name opens the very same menu.
+ * sessions flat. Clicking or right-clicking the badge directly opens the
+ * sidebar Workspace's own "More" menu without its delete action; no trailing
+ * action button slides out on hover.
  *
  * Seam: the conversation header declares the public
  * `conversation.session.header.actions` list. An entry there receives the
@@ -28,10 +28,10 @@
  * stored title (`default-workspace`) becomes the shared localized default name
  * from the common locale dictionary (`workspace.defaultName`), every other
  * title stays verbatim, and the shared icon set supplies the closed folder
- * glyph. Both are optional and degrade to the plain title. The ellipsis button
- * stays collapsed until the label is hovered, the button has keyboard focus, or
- * its menu is open; devices without hover keep it visible, so the only pointer
- * entry does not disappear there.
+ * glyph. Both are optional and degrade to the plain title. When the menu
+ * bridge is available, `@miorin/dsh-header-badge`'s default direct-click mode
+ * renders the badge itself as a quiet button that opens the menu on left-click
+ * (anchored below the badge) or right-click (via `useContextMenu`).
  *
  * The menu is not a component of the sidebar: ui-workspace declares it as
  * structured contributions to the shared context-menu target family
@@ -61,11 +61,11 @@
  *   disappearing, so the context survives a DSH upgrade.
  * - No standard hook, no matching Workspace, no title, or an empty path
  *   renders nothing at all and leaves the header exactly as DSH draws it.
- * - No context-menu service leaves the label a plain display label: the button
- *   is omitted rather than opening a broken popup. An empty resolved menu still
- *   opens the shared popup empty, matching how the sidebar treats a provider
- *   that offers no action.
- * - A shell that binds no `useContextMenu` factory keeps the button working
+ * - No context-menu service leaves the label a plain display label: it stays
+ *   a static `<span>` rather than a button opening a broken popup. An empty
+ *   resolved menu still opens the shared popup empty, matching how the sidebar
+ *   treats a provider that offers no action.
+ * - A shell that binds no `useContextMenu` factory keeps left-click working
  *   but leaves right-click to the browser; the gesture is additive, not a
  *   second menu implementation.
  *
@@ -74,7 +74,7 @@
  */
 
 import * as React from 'react'
-import { HEADER_BADGE_CSS, isHoverCapable, renderHeaderBadge, useHeaderBadgeReveal } from '@miorin/dsh-header-badge'
+import { HEADER_BADGE_CSS, renderHeaderBadge } from '@miorin/dsh-header-badge'
 import {
   ARCHIVE_FILTER_SERVICE, WORKSPACE_VIEW_KEY, asArchiveFilter, createOrdinaryListSource, isGroupBy,
   type ArchiveFilter, type GroupBy as SidebarGroupBy,
@@ -180,12 +180,14 @@ const WORKSPACE_BADGE_STYLE: React.CSSProperties = {
 }
 
 /**
- * Shared title-first / reduced-motion badge CSS plus workspace-badge spacing:
+ * Shared title-first / direct-trigger / reduced-motion badge CSS plus
+ * workspace-badge spacing:
  * - Pulls back by 8px to cancel the breadcrumb title's trailing padding only
  *   when this badge is the first rendered item in `header.actions`, so an
- *   earlier action keeps the full cluster gap.
+ *   earlier action keeps the full cluster gap (with the trigger's standard -3px
+ *   inline margin when interactive).
  * - Tightens the workspace name cap on narrow rows via `@container` so the
- *   slide-out ellipsis button stays reachable beside the title.
+ *   badge stays compact beside the title.
  */
 const STYLES = `${HEADER_BADGE_CSS}
 [data-session-workspace-label] {
@@ -193,6 +195,9 @@ const STYLES = `${HEADER_BADGE_CSS}
 }
 [data-slot="conversation.session.header.actions"] > [data-slot-item]:has(> :not(style, [hidden])) ~ [data-slot-item] > [data-session-workspace-label] {
   margin-inline-start: 0;
+}
+[data-slot="conversation.session.header.actions"] > [data-slot-item]:has(> :not(style, [hidden])) ~ [data-slot-item] > [data-session-workspace-label][data-header-badge-trigger] {
+  margin-inline-start: -3px;
 }
 @container (max-width: 540px) {
   [data-session-workspace-label] { --dsh-header-badge-max-width: 8em; }
@@ -202,17 +207,15 @@ const STYLES = `${HEADER_BADGE_CSS}
 }
 `
 
-/** The shared icon component shape used by the label and its button. */
+/** The shared icon component shape used by the label. */
 type IconComponent = React.FunctionComponent<IconProps>
 
 /**
  * The module-table icon set, as this module reads it. The package is optional
- * in the shell, so every lookup degrades to text or to the inline glyph.
- * Internal shape, verified against 0.2.2-rc.5.
+ * in the shell, so every lookup degrades to text.
  */
 interface SharedIconSet {
   readonly IconFolderCloseRegular?: unknown
-  readonly IconEllipsisOutlineRegular?: unknown
 }
 
 /** The menu target this plugin contributes: the sidebar Workspace identity. */
@@ -223,7 +226,6 @@ interface LabelInjected {
   readonly sessionId: string
   readonly requestMenu: (target: MenuTarget, point: MenuPoint) => void
   readonly closeMenu: () => void
-  readonly menuAlwaysVisible: boolean
   readonly hooks: {
     readonly flatSidebar: Signal<GroupBy>
     readonly menuReady: Signal<boolean>
@@ -555,7 +557,6 @@ function WorkspaceLabel({
   useContextMenu,
   requestMenu,
   closeMenu,
-  menuAlwaysVisible,
   t,
 }: LabelProps): React.ReactNode {
   const items = useWorkspaces((snapshot) => snapshot?.items ?? STABLE_EMPTY_ITEMS)
@@ -567,7 +568,7 @@ function WorkspaceLabel({
   const activeTarget = readMenuActive((value) => value)
   // ui-context-menu binds this factory into every Slot scope. Its bindings
   // own the official right-click and keyboard gesture; the plugin only
-  // supplies the target, so the two activation paths cannot drift.
+  // supplies the target, so left-click and right-click open the same menu.
   const contextMenu = typeof useContextMenu === 'function' ? useContextMenu() : undefined
   const workspace = visible === true ? findWorkspace(items, sessionId) : undefined
   const label = workspace === undefined ? '' : workspaceLabel(workspace, resolveDefaultName(t))
@@ -588,46 +589,42 @@ function WorkspaceLabel({
     : undefined
   const expanded = menuTarget !== undefined && activeTarget?.kind === MENU_TARGET
     && activeTarget.value?.workspaceId === workspace?.workspaceId
-  const reveal = useHeaderBadgeReveal({
-    enabled: menuTarget !== undefined,
-    alwaysVisible: menuAlwaysVisible === true,
-    expanded,
-  })
   if (visible !== true || workspace === undefined || label === '') return null
-  // Off by default in the tab order: this is a decoration beside the
-  // button, which remains the keyboard entry for the same menu.
+  // The badge itself is the single interactive button in the tab order, so
+  // keep the default focusable gesture binding for ContextMenu / Shift+F10.
   const gestureProps: ContextMenuTriggerProps | undefined = menuTarget !== undefined
     && typeof contextMenu?.getTriggerProps === 'function'
-    ? contextMenu.getTriggerProps(menuTarget, { tabIndex: -1 })
+    ? contextMenu.getTriggerProps(menuTarget)
     : undefined
+  const hasContextGesture = typeof gestureProps?.onContextMenu === 'function'
 
-  const badge = renderHeaderBadge(reveal, {
+  const badge = renderHeaderBadge({
     icon: FolderIcon !== undefined ? h(FolderIcon, { size: 14 }) : undefined,
     iconKey: 'folder',
     label,
-    labelTitle: t('hint', { workspace: label }),
+    labelTitle: menuTarget === undefined ? t('hint', { workspace: label }) : undefined,
     style: WORKSPACE_BADGE_STYLE,
     rootProps: {
       'data-session-workspace-label': '',
-      ...(gestureProps ?? {}),
     },
-    action: menuTarget !== undefined
+    trigger: menuTarget !== undefined
       ? {
-          icon: EllipsisIcon !== undefined ? h(EllipsisIcon, { size: 16 }) : inlineEllipsis(),
           label: t('menu', { workspace: label }),
+          title: t('menu', { workspace: label }),
           expanded,
-          alwaysVisible: menuAlwaysVisible === true,
+          onContextMenu: hasContextGesture ? undefined : false,
           buttonProps: {
             'data-session-workspace-menu': '',
             // The shared popup exempts explicit triggers from its outside-click
-            // dismissal; without this, a second click on the button would close
+            // dismissal; without this, a second click on the badge would close
             // the menu during pointerdown and immediately reopen it on click.
             'data-context-menu-trigger': '',
+            ...(gestureProps ?? {}),
           },
           onClick: (event: React.MouseEvent<HTMLButtonElement>) => {
             event.stopPropagation()
             event.currentTarget.focus({ preventScroll: true })
-            // The shared popup toggles by its own button identity; this button
+            // The shared popup toggles by its own button identity; this trigger
             // owns the same behaviour through the captured-open target, so a
             // second press closes instead of reopening at a shifted anchor.
             if (expanded) {
@@ -642,18 +639,6 @@ function WorkspaceLabel({
   })
   return h(React.Fragment, null, h('style', null, STYLES), badge)
 }
-
-/** Local three-dot fallback for shells without the shared ellipsis glyph. */
-const inlineEllipsis = (): React.ReactElement => h('svg', {
-  width: 16,
-  height: 16,
-  viewBox: '0 0 16 16',
-  fill: 'currentColor',
-  'aria-hidden': 'true',
-},
-h('circle', { cx: 3, cy: 8, r: 1.4 }),
-h('circle', { cx: 8, cy: 8, r: 1.4 }),
-h('circle', { cx: 13, cy: 8, r: 1.4 }))
 
 const h = React.createElement
 
@@ -678,7 +663,6 @@ const iconFrom = (module: unknown, key: keyof SharedIconSet): IconComponent | un
 }
 
 const FolderIcon: IconComponent | undefined = iconFrom(primitives, 'IconFolderCloseRegular')
-const EllipsisIcon: IconComponent | undefined = iconFrom(primitives, 'IconEllipsisOutlineRegular')
 
 export const inject = ['locale', 'slots']
 
@@ -689,10 +673,6 @@ export const inject = ['locale', 'slots']
  */
 export function apply(ctx: Context): void {
   ctx.effect(() => ctx.locale.register(NS, LABELS), `${NS}: locale`)
-
-  // Touch shells report no hover, so the ellipsis cannot appear on it;
-  // keep it visible there rather than hiding the only pointer entry.
-  const hoverCapable = isHoverCapable(browserWindow())
 
   const flatSidebar = createSignal<GroupBy>('unknown')
   const menuReady = createSignal(false)
@@ -752,7 +732,6 @@ export function apply(ctx: Context): void {
       sessionId,
       requestMenu,
       closeMenu,
-      menuAlwaysVisible: !hoverCapable,
       hooks: { flatSidebar, menuReady, menuActive },
     }),
   }, WorkspaceLabel)), `${NS}: header entry`)

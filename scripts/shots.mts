@@ -46,8 +46,6 @@ const pilot: Pilot = {
         const rename = context.pick('重命名', 'Rename')
         const menu = menuFor(rename)
         await showBadge(page, context)
-        await page.hover(badge)
-        await page.waitFor(`(() => { const button = ${action}; return button && getComputedStyle(button).opacity === '1' })()`)
         assert.equal(typeof await page.click(action), 'object', 'Could not open the header workspace menu')
         const witness = await page.waitFor(`(() => {
           const popup = ${menu}
