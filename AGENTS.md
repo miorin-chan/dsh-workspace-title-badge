@@ -1,118 +1,53 @@
 # Agent Guidelines
 
-> This file is auto-generated and should be immutable. NEVER edit it by hand.
+Bundle-specific rules for `@miorin/dsh-workspace-title-badge`, supplementing the enclosing workspace `AGENTS.md`,
+`AGENTS.local.md`, `plugins/AGENTS.md`, and `.agents/skills/`.
 
-Read `AGENTS.local.md` before starting; it takes precedence over this file within its scope.
-`Prefer` and `consider` mark defaults that allow task-specific judgment; follow the other rules as stated.
+## Scope
 
-## Language and Internationalization
+This bundle shows a session’s workspace beside its title while the sidebar uses a single list.
+[docs/README.md](docs/README.md) covers grouping, archive filtering, and upgrade checks;
+[docs/workspace-menu.md](docs/workspace-menu.md) covers the menu bridge.
 
-- Communicate in the user's preferred language, following the current conversation when none is stated.
-- Write `AGENTS.md` and code identifiers in English.
-  Keep established technical terms in English where precision benefits.
-- Keep user-facing text translatable through the project's localization mechanism.
+## Documentation and locales
 
-## Working Principles
+- Read [DESIGN.md](DESIGN.md) before changing product behavior, and index implementation notes
+  and verification records in [docs/README.md](docs/README.md).
+- Write design and development documents in Chinese.
+  Put new design records in `docs/` and list them in its index.
+- Screenshots are defined in `scripts/shots.mts`; refresh them with `npx @miorin/dsh-plugin-shots --write`.
 
-- When recurring cases support a shared rule, state it and suggest the abstraction or convention that follows.
-  Distinguish evidence from inference, and do not invent abstractions merely to claim novelty.
-- When replacing a design, update its callers and remove the superseded path in the same change.
-  Keep a compatibility layer only when the user explicitly requests one; state its scope and removal condition.
-- Rule out mistakes with types first; test what types cannot express, such as ordering, effects, and wiring.
-  Test each behavior once, at the lowest layer that can genuinely exhibit it;
-  package consumers test only their own wiring.
-  Each test should catch a failure no other test does; revert the change to check,
-  both when adding and when removing tests.
-- When behavior can reject input, pair valid inputs with rejected counterparts,
-  and assert the intended error and relevant failure invariants.
-  Retain bug reproducers as regression tests.
-- Before reporting a change as complete, run the project's documented build, lint, and test commands,
-  and report any failures with their output.
-- Commit after each phase of work is done.
+## Structure and boundaries
 
-## Code Design
+- Keep the plugin row id stable. Other plugins must not import this bundle’s `client.js`.
+- Read the header of [src/client/index.ts](src/client/index.ts) before changing the client,
+  and update it when a DSH-internal dependency or its fallback changes.
+- Place the badge only through the public `conversation.session.header.actions` list slot
+  and the standard `useWorkspaces` hook; do not read conversation content or guess at the DOM.
+  Its `order` must stay below the preset label’s `-10` to hold the first position after the title.
+- Follow the sidebar’s public presentation for the name and icon, and fall back to the plain title without an error.
+- Follow the active list through `@miorin/dsh-session-list/scope`.
+  When live fields are missing, fall back to the persisted `ui-workspace` preferences, always read-only.
+- Register list subscriptions and fallback polling only in `apply`; components must not subscribe on their own.
+- `@miorin/dsh-header-badge`, inlined at build time and shared with `dsh-agent-preset-switch`,
+  provides the layout and the click trigger.
+  Keep the badge a single, truncatable line that never squeezes the title or actions, with itself as the only Tab stop.
+- Left and right click open the same private target, which only bridges the sidebar’s workspace menu;
+  neither navigates nor changes the selected workspace.
+  Use the renderer’s `useContextMenu` instead of a hand-written `onContextMenu`.
+- The bridge only resolves the target, filters out deletion, and delegates the selection.
+  Do not copy item labels, icons, permission checks, or dialogs.
+- Filter deletion by the contribution prefix `workspace.delete/`, not by visible text or the `danger` field,
+  which would misfire across languages or on future items.
+- When a hook, workspace, title, `localStorage`, dictionary entry, icon module, or menu service is missing,
+  stay usable or unchanged without logging errors.
+- The only `@deepseek-ai/*` runtime reuse is the optional `@deepseek-ai/dsh-client-ui-primitives`
+  from the module table; `require` it as optional and check its shape.
+  Let `scripts/sync-types.mjs` repin all type packages together.
 
-Where these rules are silent, follow the language's idioms and the project's existing conventions.
+## Build, check, and format
 
-Make invalid states unrepresentable, so that the compiler rejects a mistake before any test has to.
-Represent semantic states, internal messages, and errors with domain types.
-Keep data in the variant where it is valid instead of in parallel flags or optional fields,
-and match variants exhaustively.
-
-Parse external text into structured data early; use strings only for data that is itself textual.
-Use string-keyed maps for text storage or interning, and records or interfaces for structured data.
-
-Prefer declarative transformations such as map, filter, and fold over mutable accumulators,
-except for essential sequential state or where a functional rewrite would materially harm clarity or performance.
-
-Prefer direct construction of plain data; add a constructor only when it performs additional work,
-enforces an invariant, or establishes a visibility boundary.
-
-Prefer generated implementations that exactly match the intended semantics;
-write manual ones only when additional local invariants require them.
-
-## Project Documentation and Design Records
-
-- Record the project's document layout, file roles, and canonical design location in `AGENTS.local.md`.
-- Keep one home per canonical rule, in the document that owns its semantic boundary.
-  Elsewhere, prefer concise pointers, and keep dependent examples and links consistent with the rule.
-- Adopting, changing, or promoting a canonical design requires user permission;
-  an approval given earlier in the conversation or recorded in the design record suffices.
-- When moving or merging content, remove superseded sections or files and update incoming links in the same change.
-
-## Documentation Style
-
-Keep every README concise: state the purpose, give the reader what they need to get started,
-and link to the home of detailed guidance.
-
-Establish motivation and context before machinery, and explain which question each mechanism answers.
-Introduce concepts before relying on them, and let information density rise gradually.
-Use technical terminology where it adds precision,
-and explain specialized terms at first use with source-level intuition or a concrete example.
-
-Connect paragraphs with reasoning that explains the next step, especially before technical detail increases.
-Use connectives that state the actual logical relationship.
-Use direct subjects and verbs, and name concrete operations.
-Prefer positive explanations; keep negation that clarifies a live alternative, formal exclusion,
-or implementation limit.
-
-Give each paragraph one overarching point, developed through motivation, mechanism, evidence, or consequence;
-split the paragraph when its question changes.
-Use lists or tables for independent inventories,
-and parallel construction where it clarifies a comparison, enumeration, or invariant.
-Let paragraph and sentence lengths follow the argument,
-avoiding formulaic rhythms and repeated contrastive phrasing.
-
-During prose-only revisions, including compression, preserve technical scope, equations, examples,
-established terminology, and the short explanations that connect technical facts.
-Then read the whole document to check its progression and concept order.
-
-Wrap English prose around 90–120 characters, breaking after sentence or clause punctuation, including commas,
-or before connectives.
-Keep complete sentences together when they fit, allow short final lines, and preserve structural Markdown.
-Use the project's documented reflow command where available.
-
-## Commit Messages
-
-Use `prefix: lowercase description` on one line with no trailing period, describing what changed.
-For `feat`, name the capability directly; use a leading `add` only when it improves clarity.
-
-| Prefix | When to use |
-|--------|-------------|
-| `feat` | A capability users did not have before. |
-| `incr` | Incremental progress: fixes, polish, tuning, or extensions of an existing capability. |
-| `sisy` | Mechanical changes or internal restructuring with no behavior change. |
-| `vibe` | Exploratory or prototype work that may be revised or replaced. |
-| `repo` | Repository housekeeping, dependencies, migrations, or file reorganization. |
-| `docs` | Documentation-only changes, including doc comments and code comments. |
-| `test` | Test changes without production code changes. |
-
-Use the prefix of the commit's primary intent, and split commits whose intents are independent.
-
-## Release Versioning
-
-Follow [Semantic Versioning 2.0.0](https://semver.org/) for every new release.
-
-- At `0.x.x`, choose only patch increments on your own; a minor increment requires explicit user authorization.
-- At `1.0.0` or higher, default to a patch increment, or choose a minor one when SemVer warrants it.
-- A major increment always requires explicit direction from the user.
+- On checkout, follow the [source build steps](README.md#build-from-source), which prepare the linked packages first.
+  Run `npm test`, `npm run check`, and `npm pack --dry-run --json` to verify.
+- After a DSH upgrade, run `node scripts/sync-types.mjs` to repin the type packages and then `npm run check`;
+  work through the [upgrade checks](docs/README.md#升级复验) in the running UI.
