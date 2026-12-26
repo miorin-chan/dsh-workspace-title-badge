@@ -1,7 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.7 — 2026-12-26
 
+- Support the DSH 0.4.0 release line.
 - Switch to `@miorin/dsh-header-badge`'s default direct-click mode: clicking
   or right-clicking the workspace badge directly opens (and re-clicking toggles closed) the bridged workspace menu
   without sliding out a trailing ellipsis button on hover.
