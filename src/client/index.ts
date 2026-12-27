@@ -81,7 +81,7 @@ import {
 } from '@miorin/dsh-session-list/scope'
 import type { Context } from '@deepseek-ai/cordis'
 import type { WorkspaceId, WorkspaceView } from '@deepseek-ai/dsh-api-workspace-controller/client'
-import type { BuiltInLocaleId, LocaleId } from '@deepseek-ai/dsh-client-locale/client'
+import type {} from '@deepseek-ai/dsh-client-locale/client'
 import type {
   ContextMenus,
   ContextMenuTarget,
@@ -164,7 +164,9 @@ const DELETE_CONTRIBUTION = 'workspace.delete/'
  */
 const MENU_READY_BUDGET_MS = 900
 
-const LABELS: Record<BuiltInLocaleId, LocaleDictOf<typeof NS>> & Record<LocaleId, LocaleDictOf<typeof NS>> = {
+type OfficialLocaleId = 'en' | 'zh' | 'ja' | 'de' | 'es' | 'fr' | 'pt' | 'ru'
+
+const LABELS: Record<OfficialLocaleId, LocaleDictOf<typeof NS>> = {
   en: { hint: 'Workspace: {workspace}', menu: 'Workspace actions for {workspace}' },
   zh: { hint: '工作区：{workspace}', menu: '工作区操作：{workspace}' },
   ja: { hint: 'ワークスペース：{workspace}', menu: 'ワークスペースの操作：{workspace}' },
