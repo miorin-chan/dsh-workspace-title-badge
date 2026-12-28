@@ -122,21 +122,15 @@ function fakeMenus({ views = [], ready = Promise.resolve() } = {}) {
  * @param options.menus - the Client context-menu service, or undefined.
  */
 function fakeContext({ menus, browsers = [] } = {}) {
-  const services = new Map()
   const sidebar = createObservableSource(browsers)
   const baseSlots = createTestSlotRegistry()
   const ctx = createTestContext({
     services: menus === undefined ? undefined : { contextMenus: menus },
   })
-  const baseProvide = ctx.provide
+  const baseProvide = ctx.provide.bind(ctx)
   ctx.provide = (name, value) => {
-    assert.equal(services.has(name), false)
-    services.set(name, value)
-    baseProvide(name, value)
-    return () => {
-      services.delete(name)
-      ctx.removeService(name)
-    }
+    assert.equal(ctx.get(name), undefined)
+    return baseProvide(name, value)
   }
   const baseInject = ctx.inject
   ctx.inject = (deps, callback) => {
@@ -160,7 +154,6 @@ function fakeContext({ menus, browsers = [] } = {}) {
   })
   return {
     ctx,
-    services,
     sidebar,
     slots: baseSlots,
     get entries() {
@@ -414,7 +407,7 @@ test('follows the active list without reading stale storage, including before a 
   load().apply(fake.ctx)
   t.after(() => unmount(fake))
   const group = fake.entries[0].options.inject('session-1').hooks.flatSidebar
-  const filter = fake.services.get('miorinWorkspaceArchiveFilter')
+  const filter = fake.ctx.get('miorinWorkspaceArchiveFilter')
   const label = () => render(fake, { workspaces: [WORKSPACE] })
   assert.equal(group.getSnapshot(), 'flat')
   assert.ok(menuButton(label()))
@@ -442,7 +435,7 @@ test('follows the active list without reading stale storage, including before a 
   unmount(fake)
   assert.equal(live.listenerCount, 0)
   assert.equal(fake.sidebar.listenerCount, 0)
-  assert.equal(fake.services.size, 0)
+  assert.equal(fake.ctx.get('miorinWorkspaceArchiveFilter'), undefined)
   fake.ctx.assertClean([live, fake.sidebar])
 })
 
@@ -453,7 +446,7 @@ test('hands off the badge and filter between browsers and resumes fallback on a 
   const fake = mount({}, undefined, { browsers: [native, browserEntry(archive)] })
   t.after(() => unmount(fake))
   const group = fake.entries[0].options.inject('session-1').hooks.flatSidebar
-  const filter = fake.services.get('miorinWorkspaceArchiveFilter')
+  const filter = fake.ctx.get('miorinWorkspaceArchiveFilter')
   const state = () => [group.getSnapshot(), filter.getSnapshot(), delays()]
   const off = filter.subscribe(() => {})
   assert.deepEqual(state(), ['workspace', 'default', [250]])
@@ -492,7 +485,7 @@ test('polls only for missing grouping while a legacy list supplies its own archi
   const fake = mount({ [key]: FLAT_STORE }, undefined, { browsers: [browserEntry(legacy)] })
   t.after(() => unmount(fake))
   const group = fake.entries[0].options.inject('session-1').hooks.flatSidebar
-  const filter = fake.services.get('miorinWorkspaceArchiveFilter')
+  const filter = fake.ctx.get('miorinWorkspaceArchiveFilter')
   const state = () => [group.getSnapshot(), filter.getSnapshot(), delays()]
   assert.deepEqual(state(), ['flat', 'only', [1000]])
   const off = filter.subscribe(() => {})
@@ -519,7 +512,7 @@ test('shares the view read, changes cadence only on first/last subscription and 
   const fake = mount()
   t.after(() => unmount(fake))
   const group = fake.entries[0].options.inject('session-1').hooks.flatSidebar
-  const filter = fake.services.get('miorinWorkspaceArchiveFilter')
+  const filter = fake.ctx.get('miorinWorkspaceArchiveFilter')
   const tick = () => [...intervals.values()][0].callback()
   const state = () => [group.getSnapshot(), filter.getSnapshot()]
   const groups = []
@@ -578,7 +571,7 @@ test('shares the view read, changes cadence only on first/last subscription and 
   staleTick()
   filter.subscribe(() => {})()
   assert.equal(reads.mock.callCount(), before)
-  assert.equal(fake.services.size, 0)
+  assert.equal(fake.ctx.get('miorinWorkspaceArchiveFilter'), undefined)
   assert.deepEqual(delays(), [])
 })
 
