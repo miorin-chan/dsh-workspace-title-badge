@@ -316,7 +316,7 @@ const createSignal = <T>(initial: T): Signal<T> => {
 }
 
 /** Follow the winning list, sharing one read per tick only while storage is needed. */
-function watchWorkspaceView(ctx: Context, flatSidebar: Signal<GroupBy>) {
+function watchWorkspaceView(ctx: Pick<Context, 'slots' | 'provide'>, flatSidebar: Signal<GroupBy>) {
   const page = browserWindow()
   const list = createOrdinaryListSource(ctx.slots)
   const archive = createSignal<ArchiveFilter>('default')
@@ -667,14 +667,16 @@ const iconFrom = (module: unknown, key: keyof SharedIconSet): IconComponent | un
 
 const FolderIcon: IconComponent | undefined = iconFrom(primitives, 'IconFolderCloseRegular')
 
-export const inject = ['locale', 'slots']
+export const inject = ['locale', 'slots'] satisfies (keyof Context)[]
+
+type PluginContext = Pick<Context, (typeof inject)[number] | 'effect' | 'inject' | 'provide'>
 
 /**
  * Show the Workspace name beside the Session title while the sidebar lists
  * sessions flat, and bridge its Workspace menu into the header. Registration
  * and cleanup stay inside `ctx.effect`.
  */
-export function apply(ctx: Context): void {
+export function apply(ctx: PluginContext): void {
   ctx.effect(() => ctx.locale.register(NS, LABELS), `${NS}: locale`)
 
   const flatSidebar = createSignal<GroupBy>('unknown')
@@ -684,7 +686,7 @@ export function apply(ctx: Context): void {
 
   ctx.effect(() => watchWorkspaceView(ctx, flatSidebar), `${NS}: view store watcher`)
 
-  ctx.inject(['contextMenus'], (child) => {
+  ctx.inject(['contextMenus'], (child: Pick<Context, 'contextMenus' | 'effect'>) => {
     child.effect(() => {
       menuService = child.contextMenus
       menuReady.set(true)
