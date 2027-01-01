@@ -1,6 +1,6 @@
 {
   "name": "@miorin/dsh-workspace-title-badge",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "license": "MIT",
   "description": "Show the session's workspace beside its title.",
   "type": "module",
@@ -90,7 +90,7 @@
     "@miorin/dsh-header-badge": "0.1.2",
     "@miorin/dsh-plugin-shots": "0.1.6",
     "@miorin/dsh-plugin-test-kit": "0.1.2",
-    "@miorin/dsh-session-list": "link:../../packages/dsh-session-list",
+    "@miorin/dsh-session-list": "0.2.7",
     "@types/node": "^22.20.5",
     "@types/react": "19.3.3",
     "esbuild": "0.28.2",
